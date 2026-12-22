@@ -1,0 +1,146 @@
+{
+  "schemaVersion": "1.1.0",
+  "project": "narrative-editor",
+  "description": "Catálogo de skills profesionales de ingeniería de audio (Fase B4) y corrección de color / vídeo (Fase B5) integradas en Narrative Editor.",
+  "skills": [
+    {
+      "id": "audio-expert",
+      "upstream": "willsigmon/audio-expert",
+      "installCli": "npx skills add willsigmon/audio-expert",
+      "category": "Ingeniería de audio y DSP",
+      "path": ".agents/skills/audio-expert/SKILL.md",
+      "mappedModules": [
+        "src/core/operators/audioRegistry.ts",
+        "src/core/operators/audioDsp.ts",
+        "src/core/operators/audioProDsp.ts"
+      ]
+    },
+    {
+      "id": "audio-engineering-patterns",
+      "upstream": "mcp/audio-engineering-patterns",
+      "category": "Ingeniería de audio y DSP",
+      "path": ".agents/skills/audio-engineering-patterns/SKILL.md",
+      "mappedModules": [
+        "src/core/operators/audioDsp.ts",
+        "src/core/operators/audioProDsp.ts",
+        "src/server/media/ffmpeg/audioFilters.ts"
+      ]
+    },
+    {
+      "id": "spatial9-immersive-audio",
+      "upstream": "spatial9/agent-skills",
+      "includedSubskills": [
+        "spatial9-immersive-mix",
+        "spatial9-stem-split",
+        "spatial9-atmos-to-eclipsa"
+      ],
+      "category": "Audio espacial e inmersivo",
+      "path": ".agents/skills/spatial9-immersive-audio/SKILL.md",
+      "mappedModules": [
+        "src/core/editing/commands/audioBuses.ts",
+        "src/core/operators/audioProDsp.ts",
+        "src/client/components/AudioMixerPanel.tsx"
+      ]
+    },
+    {
+      "id": "livekit-realtime-audio",
+      "upstream": "livekit/agent-skills",
+      "category": "Audio en tiempo real, voz y mastering",
+      "path": ".agents/skills/livekit-realtime-audio/SKILL.md",
+      "mappedModules": [
+        "src/client/components/preview/webAudioPlayer.ts",
+        "src/client/components/PreviewMonitor.tsx"
+      ]
+    },
+    {
+      "id": "scenario-labs-audio",
+      "upstream": "scenario-labs/skills",
+      "installCli": "npx skills add scenario-labs/skills",
+      "category": "Audio en tiempo real, voz y mastering",
+      "path": ".agents/skills/scenario-labs-audio/SKILL.md",
+      "mappedModules": [
+        "src/server/media/ffmpeg/audioAnalysis.ts",
+        "src/client/components/inspector/AudioDspInspector.tsx"
+      ]
+    },
+    {
+      "id": "mastering-engineer",
+      "upstream": "claude-ai-music-skills/mastering-engineer",
+      "category": "Audio en tiempo real, voz y mastering",
+      "path": ".agents/skills/mastering-engineer/SKILL.md",
+      "mappedModules": [
+        "src/core/operators/audioMetering.ts",
+        "src/server/media/ffmpeg/audioAnalysis.ts",
+        "src/client/components/AudioMixerPanel.tsx"
+      ]
+    },
+    {
+      "id": "ffmpeg-color-video",
+      "upstream": "skills.sh/ffmpeg-video-processing",
+      "installCli": "npx skills find ffmpeg",
+      "category": "Edición, transcodificación y color FFmpeg",
+      "path": ".agents/skills/ffmpeg-color-video/SKILL.md",
+      "mappedModules": [
+        "src/server/media/ffmpeg/videoFilters.ts",
+        "src/core/color/proColorGrading.ts",
+        "src/core/color/cubeLut.ts"
+      ]
+    },
+    {
+      "id": "davinci-resolve-automation",
+      "upstream": "skills.sh/davinci-resolve-automation",
+      "installCli": "npx skills find color-grading",
+      "category": "Etalonaje profesional y gestión de color",
+      "path": ".agents/skills/davinci-resolve-automation/SKILL.md",
+      "mappedModules": [
+        "src/core/color/proColorGrading.ts",
+        "src/client/components/ColorGradingStudioPanel.tsx"
+      ]
+    },
+    {
+      "id": "opencv-color-science",
+      "upstream": "skills.sh/opencv-color-science",
+      "installCli": "npx skills find color-grading",
+      "category": "Ciencia de color y análisis técnico",
+      "path": ".agents/skills/opencv-color-science/SKILL.md",
+      "mappedModules": [
+        "src/core/color/frameAnalysis.ts",
+        "src/client/components/preview/colorScopes.ts",
+        "src/client/components/preview/VideoScopesPanel.tsx"
+      ]
+    },
+    {
+      "id": "scenario-labs-visual",
+      "upstream": "scenario-labs/skills",
+      "installCli": "npx skills add scenario-labs/skills",
+      "category": "Producción y consistencia visual",
+      "path": ".agents/skills/scenario-labs-visual/SKILL.md",
+      "mappedModules": [
+        "src/core/color/cubeLut.ts",
+        "src/client/components/ColorGradingStudioPanel.tsx"
+      ]
+    },
+    {
+      "id": "remotion-programmatic-video",
+      "upstream": "skills.sh/remotion-programmatic-video",
+      "installCli": "npx skills find remotion",
+      "category": "Vídeo programático y composición React",
+      "path": ".agents/skills/remotion-programmatic-video/SKILL.md",
+      "mappedModules": [
+        "src/client/components/preview/timelineFrameRenderer.ts",
+        "src/client/components/ColorGradingStudioPanel.tsx"
+      ]
+    },
+    {
+      "id": "narrative-color-pipeline",
+      "upstream": "narrative-editor/internal-standard",
+      "category": "Estándar de color propio (Rec.709 Gamma 2.4)",
+      "path": ".agents/skills/narrative-color-pipeline/SKILL.md",
+      "mappedModules": [
+        "src/core/color/proColorGrading.ts",
+        "src/core/color/frameAnalysis.ts",
+        "src/server/media/ffmpeg/videoFilters.ts"
+      ]
+    }
+  ]
+}

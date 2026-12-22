@@ -1,0 +1,554 @@
+{
+  "formatVersion": "1.1.0",
+  "id": "proj_mxyufqfi_u0nclw",
+  "name": "proyecto 1",
+  "description": "",
+  "createdAt": "2026-12-22T15:13:19.758Z",
+  "updatedAt": "2026-12-22T16:19:38.365Z",
+  "workMode": "creator",
+  "settings": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "aspectRatio": "9:16",
+    "sampleRate": 48000,
+    "backgroundColor": "#000000",
+    "proxyResolution": "540p",
+    "proxyQuality": "fast",
+    "useProxiesInPreview": true,
+    "previewQuality": "quarter"
+  },
+  "media": [
+    {
+      "id": "med_mxyuheg9_82fb1d",
+      "name": "d06a2373-ccb2-4e9d-860d-6f10da93db5c.mp4",
+      "originalName": "d06a2373-ccb2-4e9d-860d-6f10da93db5c.mp4",
+      "kind": "video",
+      "relativePath": "media/d06a2373-ccb2-4e9d-860d-6f10da93db5c_1797952477372_97749d.mp4",
+      "thumbnailRelativePath": "thumbnails/med_mxyuheg9_82fb1d.jpg",
+      "sizeBytes": 11750466,
+      "mimeType": "video/mp4",
+      "durationSec": 41.1,
+      "width": 720,
+      "height": 1280,
+      "fps": 30,
+      "videoCodec": "h264",
+      "audioCodec": "aac",
+      "sampleRate": 48000,
+      "channels": 2,
+      "hasVideo": true,
+      "hasAudio": true,
+      "createdAt": "2026-12-22T15:14:37.763Z"
+    }
+  ],
+  "tracks": [
+    {
+      "id": "trk_v1",
+      "name": "Video 1",
+      "type": "video",
+      "order": 0,
+      "locked": false,
+      "hidden": false,
+      "muted": false,
+      "volume": 1
+    },
+    {
+      "id": "trk_t1",
+      "name": "Texto 1",
+      "type": "text",
+      "order": 1,
+      "locked": false,
+      "hidden": false,
+      "muted": false,
+      "volume": 1
+    },
+    {
+      "id": "trk_a1",
+      "name": "Audio 1",
+      "type": "audio",
+      "order": 2,
+      "locked": false,
+      "hidden": false,
+      "muted": false,
+      "volume": 1
+    },
+    {
+      "id": "trk_mxyuy2g8_17a0g4",
+      "name": "Ajuste 1",
+      "type": "adjustment",
+      "order": 3,
+      "locked": false,
+      "hidden": false,
+      "muted": false,
+      "solo": false,
+      "volume": 1,
+      "colorTag": "#F59E0B",
+      "heightPx": 56
+    }
+  ],
+  "clips": [
+    {
+      "id": "clip_mxyutrlb_hryxex",
+      "trackId": "trk_v1",
+      "mediaId": "med_mxyuheg9_82fb1d",
+      "kind": "video",
+      "name": "d06a2373-ccb2-4e9d-860d-6f10da93db5c.mp4",
+      "startSec": 0,
+      "durationSec": 41.1,
+      "sourceInSec": 0,
+      "sourceOutSec": 41.1,
+      "volume": 1,
+      "muted": false,
+      "speed": 1,
+      "transform": {
+        "x": 0,
+        "y": 0,
+        "scale": 1,
+        "rotationDeg": 0,
+        "opacity": 1
+      },
+      "effects": [],
+      "keyframes": [],
+      "audioFadeInSec": 4.8
+    },
+    {
+      "id": "clip_mxyuy2g9_uvsg2v",
+      "trackId": "trk_mxyuy2g8_17a0g4",
+      "kind": "adjustment",
+      "name": "Capa de ajuste",
+      "startSec": 6.932,
+      "durationSec": 5,
+      "sourceInSec": 0,
+      "sourceOutSec": 5,
+      "volume": 1,
+      "muted": false,
+      "speed": 1,
+      "transform": {
+        "x": 0,
+        "y": 0,
+        "scale": 1,
+        "rotationDeg": 0,
+        "opacity": 1
+      },
+      "colorCorrection": {
+        "brightness": 0,
+        "contrast": 1,
+        "saturation": 1,
+        "temperature": 0,
+        "exposure": 0,
+        "halftone": 0,
+        "glow": 0,
+        "blur": 0,
+        "sharpen": 0,
+        "vignette": 0,
+        "lift": 0,
+        "gamma": 1,
+        "gain": 1
+      },
+      "adjustment": {
+        "enabled": true,
+        "blendMode": "over",
+        "influenceMode": "all_below",
+        "targetTrackIds": [],
+        "blurAmount": 0,
+        "sharpenAmount": 0,
+        "vignetteAmount": 0,
+        "glowAmount": 0,
+        "mask": {
+          "enabled": false,
+          "shape": "ellipse",
+          "x": 0.5,
+          "y": 0.5,
+          "width": 0.65,
+          "height": 0.65,
+          "feather": 0.08,
+          "invert": false
+        }
+      },
+      "effects": [],
+      "keyframes": []
+    },
+    {
+      "id": "clip_mxyvzj9t_jsp7gv",
+      "trackId": "trk_mxyuy2g8_17a0g4",
+      "kind": "adjustment",
+      "name": "Ajuste · Cinematográfico Cálido",
+      "startSec": 0,
+      "durationSec": 41.1,
+      "sourceInSec": 0,
+      "sourceOutSec": 41.1,
+      "volume": 1,
+      "muted": false,
+      "speed": 1,
+      "transform": {
+        "x": 0,
+        "y": 0,
+        "scale": 1,
+        "rotationDeg": 0,
+        "opacity": 1
+      },
+      "colorCorrection": {
+        "brightness": 0,
+        "contrast": 1.16,
+        "saturation": 1.08,
+        "temperature": 0.22,
+        "exposure": 0.04,
+        "halftone": 0,
+        "glow": 0.2,
+        "blur": 0,
+        "sharpen": 0,
+        "vignette": 0.35,
+        "lift": 0,
+        "gamma": 1,
+        "gain": 1
+      },
+      "adjustment": {
+        "enabled": true,
+        "blendMode": "over",
+        "influenceMode": "selected",
+        "targetTrackIds": [
+          "trk_v1"
+        ],
+        "blurAmount": 0,
+        "sharpenAmount": 0.35,
+        "vignetteAmount": 0.35,
+        "glowAmount": 0.2,
+        "mask": {
+          "enabled": false,
+          "shape": "ellipse",
+          "x": 0.5,
+          "y": 0.5,
+          "width": 0.65,
+          "height": 0.65,
+          "feather": 0.08,
+          "invert": false
+        },
+        "presetName": "Cinematográfico Cálido"
+      },
+      "effects": [],
+      "keyframes": []
+    },
+    {
+      "id": "clip_mxyw1jf5_c1j3q6",
+      "trackId": "trk_mxyuy2g8_17a0g4",
+      "kind": "adjustment",
+      "name": "Ajuste · Cinematográfico Cálido",
+      "startSec": 0,
+      "durationSec": 41.1,
+      "sourceInSec": 0,
+      "sourceOutSec": 41.1,
+      "volume": 1,
+      "muted": false,
+      "speed": 1,
+      "transform": {
+        "x": 0,
+        "y": 0,
+        "scale": 1,
+        "rotationDeg": 0,
+        "opacity": 1
+      },
+      "colorCorrection": {
+        "brightness": 0,
+        "contrast": 1.16,
+        "saturation": 1.08,
+        "temperature": 0.22,
+        "exposure": 0.04,
+        "halftone": 0,
+        "glow": 0.2,
+        "blur": 0,
+        "sharpen": 0,
+        "vignette": 0.35,
+        "lift": 0,
+        "gamma": 1,
+        "gain": 1
+      },
+      "adjustment": {
+        "enabled": true,
+        "blendMode": "over",
+        "influenceMode": "selected",
+        "targetTrackIds": [
+          "trk_v1"
+        ],
+        "blurAmount": 0,
+        "sharpenAmount": 0.35,
+        "vignetteAmount": 0.35,
+        "glowAmount": 0.2,
+        "mask": {
+          "enabled": false,
+          "shape": "ellipse",
+          "x": 0.5,
+          "y": 0.5,
+          "width": 0.65,
+          "height": 0.65,
+          "feather": 0.08,
+          "invert": false
+        },
+        "presetName": "Cinematográfico Cálido"
+      },
+      "effects": [],
+      "keyframes": []
+    },
+    {
+      "id": "clip_mxyw1mdz_6qh5zg",
+      "trackId": "trk_mxyuy2g8_17a0g4",
+      "kind": "adjustment",
+      "name": "Ajuste · Cinematográfico Cálido",
+      "startSec": 0,
+      "durationSec": 41.1,
+      "sourceInSec": 0,
+      "sourceOutSec": 41.1,
+      "volume": 1,
+      "muted": false,
+      "speed": 1,
+      "transform": {
+        "x": 0,
+        "y": 0,
+        "scale": 1,
+        "rotationDeg": 0,
+        "opacity": 1
+      },
+      "colorCorrection": {
+        "brightness": 0,
+        "contrast": 1.16,
+        "saturation": 1.08,
+        "temperature": 0.22,
+        "exposure": 0.04,
+        "halftone": 0,
+        "glow": 0.2,
+        "blur": 0,
+        "sharpen": 0,
+        "vignette": 0.35,
+        "lift": 0,
+        "gamma": 1,
+        "gain": 1
+      },
+      "adjustment": {
+        "enabled": true,
+        "blendMode": "over",
+        "influenceMode": "selected",
+        "targetTrackIds": [
+          "trk_v1"
+        ],
+        "blurAmount": 0,
+        "sharpenAmount": 0.35,
+        "vignetteAmount": 0.35,
+        "glowAmount": 0.2,
+        "mask": {
+          "enabled": false,
+          "shape": "ellipse",
+          "x": 0.5,
+          "y": 0.5,
+          "width": 0.65,
+          "height": 0.65,
+          "feather": 0.08,
+          "invert": false
+        },
+        "presetName": "Cinematográfico Cálido"
+      },
+      "effects": [],
+      "keyframes": []
+    },
+    {
+      "id": "clip_mxyw1o8d_qh9rxw",
+      "trackId": "trk_mxyuy2g8_17a0g4",
+      "kind": "adjustment",
+      "name": "Ajuste · Cinematográfico Cálido",
+      "startSec": 0,
+      "durationSec": 41.1,
+      "sourceInSec": 0,
+      "sourceOutSec": 41.1,
+      "volume": 1,
+      "muted": false,
+      "speed": 1,
+      "transform": {
+        "x": 0,
+        "y": 0,
+        "scale": 1,
+        "rotationDeg": 0,
+        "opacity": 1
+      },
+      "colorCorrection": {
+        "brightness": 0,
+        "contrast": 1.16,
+        "saturation": 1.08,
+        "temperature": 0.4,
+        "exposure": 0.04,
+        "halftone": 0,
+        "glow": 0.2,
+        "blur": 0,
+        "sharpen": 0,
+        "vignette": 0.35,
+        "lift": 0,
+        "gamma": 1,
+        "gain": 1
+      },
+      "adjustment": {
+        "enabled": true,
+        "blendMode": "over",
+        "influenceMode": "selected",
+        "targetTrackIds": [
+          "trk_v1"
+        ],
+        "blurAmount": 0,
+        "sharpenAmount": 0.35,
+        "vignetteAmount": 0.35,
+        "glowAmount": 0.2,
+        "mask": {
+          "enabled": false,
+          "shape": "ellipse",
+          "x": 0.5,
+          "y": 0.5,
+          "width": 0.65,
+          "height": 0.65,
+          "feather": 0.08,
+          "invert": false
+        },
+        "presetName": "Cinematográfico Cálido"
+      },
+      "effects": [],
+      "keyframes": []
+    }
+  ],
+  "markers": [],
+  "scene3d": {
+    "activeModelSource": "procedural_vehicle",
+    "modelName": "Prototipo Vehículo GT",
+    "shaderMode": "pbr",
+    "rotationY": 0.4,
+    "scale": 1,
+    "explodeAmount": 0,
+    "lightIntensity": 1.4,
+    "outlineWidth": 0.03,
+    "backgroundHex": "#0F131C",
+    "reliefDepth": 0.4
+  },
+  "nodeGraph": {
+    "enabled": false,
+    "nodes": [
+      {
+        "id": "node_media_1",
+        "kind": "media_in",
+        "label": "Timeline Video",
+        "x": 40,
+        "y": 90,
+        "enabled": true,
+        "params": {
+          "source": "timeline",
+          "mediaId": ""
+        },
+        "version": "1.0.0"
+      },
+      {
+        "id": "node_3d_1",
+        "kind": "scene_3d",
+        "label": "Scene3D",
+        "x": 40,
+        "y": 230,
+        "enabled": true,
+        "params": {
+          "opacity": 0.9,
+          "blend": "screen"
+        },
+        "version": "0.1.0"
+      },
+      {
+        "id": "node_color_1",
+        "kind": "color_grade",
+        "label": "Color Grade 32f",
+        "x": 260,
+        "y": 90,
+        "enabled": true,
+        "params": {
+          "brightness": 0,
+          "contrast": 1.08,
+          "saturation": 1.1,
+          "temperature": 0,
+          "exposure": 0,
+          "lift": 0,
+          "gamma": 1,
+          "gain": 1
+        },
+        "version": "1.0.0"
+      },
+      {
+        "id": "node_particles_1",
+        "kind": "particles",
+        "label": "Partículas VFX",
+        "x": 260,
+        "y": 230,
+        "enabled": true,
+        "params": {
+          "preset": "sparks",
+          "density": 32,
+          "speed": 1.2
+        },
+        "version": "0.1.0"
+      },
+      {
+        "id": "node_merge_1",
+        "kind": "merge",
+        "label": "Merge Composite",
+        "x": 480,
+        "y": 150,
+        "enabled": true,
+        "params": {
+          "mode": "screen",
+          "mix": 0.75
+        },
+        "version": "1.0.0"
+      },
+      {
+        "id": "node_out_1",
+        "kind": "output",
+        "label": "Output Viewer",
+        "x": 690,
+        "y": 150,
+        "enabled": true,
+        "params": {},
+        "version": "1.0.0"
+      }
+    ],
+    "edges": [
+      {
+        "id": "edge_1",
+        "fromNodeId": "node_media_1",
+        "fromPort": "out",
+        "toNodeId": "node_color_1",
+        "toPort": "in"
+      },
+      {
+        "id": "edge_2",
+        "fromNodeId": "node_color_1",
+        "fromPort": "out",
+        "toNodeId": "node_merge_1",
+        "toPort": "bg"
+      },
+      {
+        "id": "edge_3",
+        "fromNodeId": "node_3d_1",
+        "fromPort": "out",
+        "toNodeId": "node_particles_1",
+        "toPort": "in"
+      },
+      {
+        "id": "edge_4",
+        "fromNodeId": "node_particles_1",
+        "fromPort": "out",
+        "toNodeId": "node_merge_1",
+        "toPort": "fg"
+      },
+      {
+        "id": "edge_5",
+        "fromNodeId": "node_merge_1",
+        "fromPort": "out",
+        "toNodeId": "node_out_1",
+        "toPort": "in"
+      }
+    ],
+    "version": "2.0.0"
+  },
+  "metadata": {
+    "appVersion": "0.3.0",
+    "lastSavedBy": "Narrative Editor"
+  }
+}

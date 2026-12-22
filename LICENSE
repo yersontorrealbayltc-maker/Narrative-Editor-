@@ -1,0 +1,8 @@
+Mozilla Public License Version 2.0
+==================================
+
+El núcleo de Narrative Editor se distribuye bajo los términos de la Mozilla Public License, v. 2.0 (https://mozilla.org/MPL/2.0/).
+
+Aviso de dependencias de terceros:
+- Bibliotecas JavaScript/TypeScript de runtime y desarrollo: MIT / Apache-2.0 / ISC / BSD-3-Clause.
+- FFmpeg: herramienta externa ejecutada como subproceso independiente. En entornos compilados con `--enable-gpl`, dicha compilación de FFmpeg está sujeta a GPL v2/v3; para distribuciones binarias OpenCommercial debe utilizarse una compilación LGPL de FFmpeg sin componentes GPL.

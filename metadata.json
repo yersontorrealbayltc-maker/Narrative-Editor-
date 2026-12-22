@@ -1,0 +1,8 @@
+{
+  "name": "Narrative Editor",
+  "description": "Editor audiovisual profesional no destructivo de arquitectura modular con motor multimedia FFmpeg y formato de proyecto abierto .narrative.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
