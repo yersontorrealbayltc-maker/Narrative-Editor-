@@ -195,7 +195,10 @@ export function cloneProColorGrading(
     },
     rgbMixer: { ...pro.rgbMixer },
     qualifier: { ...pro.qualifier },
-    powerWindow: { ...pro.powerWindow },
+    powerWindow: {
+      ...pro.powerWindow,
+      ...(pro.powerWindow.trackLink ? { trackLink: { ...pro.powerWindow.trackLink } } : {}),
+    },
     colorSpace: { ...pro.colorSpace },
   };
 }

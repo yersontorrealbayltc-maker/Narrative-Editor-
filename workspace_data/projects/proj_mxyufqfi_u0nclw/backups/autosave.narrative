@@ -4,7 +4,7 @@
   "name": "proyecto 1",
   "description": "",
   "createdAt": "2026-12-22T15:13:19.758Z",
-  "updatedAt": "2026-12-22T16:19:38.365Z",
+  "updatedAt": "2026-12-22T17:39:39.785Z",
   "workMode": "creator",
   "settings": {
     "width": 1080,
@@ -51,39 +51,6 @@
       "hidden": false,
       "muted": false,
       "volume": 1
-    },
-    {
-      "id": "trk_t1",
-      "name": "Texto 1",
-      "type": "text",
-      "order": 1,
-      "locked": false,
-      "hidden": false,
-      "muted": false,
-      "volume": 1
-    },
-    {
-      "id": "trk_a1",
-      "name": "Audio 1",
-      "type": "audio",
-      "order": 2,
-      "locked": false,
-      "hidden": false,
-      "muted": false,
-      "volume": 1
-    },
-    {
-      "id": "trk_mxyuy2g8_17a0g4",
-      "name": "Ajuste 1",
-      "type": "adjustment",
-      "order": 3,
-      "locked": false,
-      "hidden": false,
-      "muted": false,
-      "solo": false,
-      "volume": 1,
-      "colorTag": "#F59E0B",
-      "heightPx": 56
     }
   ],
   "clips": [
@@ -109,27 +76,7 @@
       },
       "effects": [],
       "keyframes": [],
-      "audioFadeInSec": 4.8
-    },
-    {
-      "id": "clip_mxyuy2g9_uvsg2v",
-      "trackId": "trk_mxyuy2g8_17a0g4",
-      "kind": "adjustment",
-      "name": "Capa de ajuste",
-      "startSec": 6.932,
-      "durationSec": 5,
-      "sourceInSec": 0,
-      "sourceOutSec": 5,
-      "volume": 1,
-      "muted": false,
-      "speed": 1,
-      "transform": {
-        "x": 0,
-        "y": 0,
-        "scale": 1,
-        "rotationDeg": 0,
-        "opacity": 1
-      },
+      "audioFadeInSec": 4.8,
       "colorCorrection": {
         "brightness": 0,
         "contrast": 1,
@@ -137,276 +84,14 @@
         "temperature": 0,
         "exposure": 0,
         "halftone": 0,
-        "glow": 0,
+        "glow": 0.6,
         "blur": 0,
-        "sharpen": 0,
+        "sharpen": 1,
         "vignette": 0,
         "lift": 0,
         "gamma": 1,
         "gain": 1
-      },
-      "adjustment": {
-        "enabled": true,
-        "blendMode": "over",
-        "influenceMode": "all_below",
-        "targetTrackIds": [],
-        "blurAmount": 0,
-        "sharpenAmount": 0,
-        "vignetteAmount": 0,
-        "glowAmount": 0,
-        "mask": {
-          "enabled": false,
-          "shape": "ellipse",
-          "x": 0.5,
-          "y": 0.5,
-          "width": 0.65,
-          "height": 0.65,
-          "feather": 0.08,
-          "invert": false
-        }
-      },
-      "effects": [],
-      "keyframes": []
-    },
-    {
-      "id": "clip_mxyvzj9t_jsp7gv",
-      "trackId": "trk_mxyuy2g8_17a0g4",
-      "kind": "adjustment",
-      "name": "Ajuste · Cinematográfico Cálido",
-      "startSec": 0,
-      "durationSec": 41.1,
-      "sourceInSec": 0,
-      "sourceOutSec": 41.1,
-      "volume": 1,
-      "muted": false,
-      "speed": 1,
-      "transform": {
-        "x": 0,
-        "y": 0,
-        "scale": 1,
-        "rotationDeg": 0,
-        "opacity": 1
-      },
-      "colorCorrection": {
-        "brightness": 0,
-        "contrast": 1.16,
-        "saturation": 1.08,
-        "temperature": 0.22,
-        "exposure": 0.04,
-        "halftone": 0,
-        "glow": 0.2,
-        "blur": 0,
-        "sharpen": 0,
-        "vignette": 0.35,
-        "lift": 0,
-        "gamma": 1,
-        "gain": 1
-      },
-      "adjustment": {
-        "enabled": true,
-        "blendMode": "over",
-        "influenceMode": "selected",
-        "targetTrackIds": [
-          "trk_v1"
-        ],
-        "blurAmount": 0,
-        "sharpenAmount": 0.35,
-        "vignetteAmount": 0.35,
-        "glowAmount": 0.2,
-        "mask": {
-          "enabled": false,
-          "shape": "ellipse",
-          "x": 0.5,
-          "y": 0.5,
-          "width": 0.65,
-          "height": 0.65,
-          "feather": 0.08,
-          "invert": false
-        },
-        "presetName": "Cinematográfico Cálido"
-      },
-      "effects": [],
-      "keyframes": []
-    },
-    {
-      "id": "clip_mxyw1jf5_c1j3q6",
-      "trackId": "trk_mxyuy2g8_17a0g4",
-      "kind": "adjustment",
-      "name": "Ajuste · Cinematográfico Cálido",
-      "startSec": 0,
-      "durationSec": 41.1,
-      "sourceInSec": 0,
-      "sourceOutSec": 41.1,
-      "volume": 1,
-      "muted": false,
-      "speed": 1,
-      "transform": {
-        "x": 0,
-        "y": 0,
-        "scale": 1,
-        "rotationDeg": 0,
-        "opacity": 1
-      },
-      "colorCorrection": {
-        "brightness": 0,
-        "contrast": 1.16,
-        "saturation": 1.08,
-        "temperature": 0.22,
-        "exposure": 0.04,
-        "halftone": 0,
-        "glow": 0.2,
-        "blur": 0,
-        "sharpen": 0,
-        "vignette": 0.35,
-        "lift": 0,
-        "gamma": 1,
-        "gain": 1
-      },
-      "adjustment": {
-        "enabled": true,
-        "blendMode": "over",
-        "influenceMode": "selected",
-        "targetTrackIds": [
-          "trk_v1"
-        ],
-        "blurAmount": 0,
-        "sharpenAmount": 0.35,
-        "vignetteAmount": 0.35,
-        "glowAmount": 0.2,
-        "mask": {
-          "enabled": false,
-          "shape": "ellipse",
-          "x": 0.5,
-          "y": 0.5,
-          "width": 0.65,
-          "height": 0.65,
-          "feather": 0.08,
-          "invert": false
-        },
-        "presetName": "Cinematográfico Cálido"
-      },
-      "effects": [],
-      "keyframes": []
-    },
-    {
-      "id": "clip_mxyw1mdz_6qh5zg",
-      "trackId": "trk_mxyuy2g8_17a0g4",
-      "kind": "adjustment",
-      "name": "Ajuste · Cinematográfico Cálido",
-      "startSec": 0,
-      "durationSec": 41.1,
-      "sourceInSec": 0,
-      "sourceOutSec": 41.1,
-      "volume": 1,
-      "muted": false,
-      "speed": 1,
-      "transform": {
-        "x": 0,
-        "y": 0,
-        "scale": 1,
-        "rotationDeg": 0,
-        "opacity": 1
-      },
-      "colorCorrection": {
-        "brightness": 0,
-        "contrast": 1.16,
-        "saturation": 1.08,
-        "temperature": 0.22,
-        "exposure": 0.04,
-        "halftone": 0,
-        "glow": 0.2,
-        "blur": 0,
-        "sharpen": 0,
-        "vignette": 0.35,
-        "lift": 0,
-        "gamma": 1,
-        "gain": 1
-      },
-      "adjustment": {
-        "enabled": true,
-        "blendMode": "over",
-        "influenceMode": "selected",
-        "targetTrackIds": [
-          "trk_v1"
-        ],
-        "blurAmount": 0,
-        "sharpenAmount": 0.35,
-        "vignetteAmount": 0.35,
-        "glowAmount": 0.2,
-        "mask": {
-          "enabled": false,
-          "shape": "ellipse",
-          "x": 0.5,
-          "y": 0.5,
-          "width": 0.65,
-          "height": 0.65,
-          "feather": 0.08,
-          "invert": false
-        },
-        "presetName": "Cinematográfico Cálido"
-      },
-      "effects": [],
-      "keyframes": []
-    },
-    {
-      "id": "clip_mxyw1o8d_qh9rxw",
-      "trackId": "trk_mxyuy2g8_17a0g4",
-      "kind": "adjustment",
-      "name": "Ajuste · Cinematográfico Cálido",
-      "startSec": 0,
-      "durationSec": 41.1,
-      "sourceInSec": 0,
-      "sourceOutSec": 41.1,
-      "volume": 1,
-      "muted": false,
-      "speed": 1,
-      "transform": {
-        "x": 0,
-        "y": 0,
-        "scale": 1,
-        "rotationDeg": 0,
-        "opacity": 1
-      },
-      "colorCorrection": {
-        "brightness": 0,
-        "contrast": 1.16,
-        "saturation": 1.08,
-        "temperature": 0.4,
-        "exposure": 0.04,
-        "halftone": 0,
-        "glow": 0.2,
-        "blur": 0,
-        "sharpen": 0,
-        "vignette": 0.35,
-        "lift": 0,
-        "gamma": 1,
-        "gain": 1
-      },
-      "adjustment": {
-        "enabled": true,
-        "blendMode": "over",
-        "influenceMode": "selected",
-        "targetTrackIds": [
-          "trk_v1"
-        ],
-        "blurAmount": 0,
-        "sharpenAmount": 0.35,
-        "vignetteAmount": 0.35,
-        "glowAmount": 0.2,
-        "mask": {
-          "enabled": false,
-          "shape": "ellipse",
-          "x": 0.5,
-          "y": 0.5,
-          "width": 0.65,
-          "height": 0.65,
-          "feather": 0.08,
-          "invert": false
-        },
-        "presetName": "Cinematográfico Cálido"
-      },
-      "effects": [],
-      "keyframes": []
+      }
     }
   ],
   "markers": [],

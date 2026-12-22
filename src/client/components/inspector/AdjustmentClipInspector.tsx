@@ -14,6 +14,7 @@ import {
   defaultAdjustmentLayerConfig,
   defaultColorCorrection,
   defaultLayerMask,
+  defaultTrackParentingLink,
 } from '../../../core/editing/commands';
 import { defaultBezierMaskPoints } from '../../../core/editing/maskEngine';
 import { BLEND_MODE_OPTIONS } from '../../../core/operators/blendModes';
@@ -21,6 +22,7 @@ import type {
   AdjustmentInfluenceMode,
   BlendMode2D,
   ColorCorrection,
+  MotionTrack,
   SavedAdjustmentPreset,
   TimelineClip,
   TimelineTrack,
@@ -35,6 +37,7 @@ interface AdjustmentClipInspectorProps {
   clip: TimelineClip;
   clipLocalSec: number;
   allClips?: TimelineClip[];
+  motionTracks?: MotionTrack[];
   lowerVisualTracks: TimelineTrack[];
   customPresets?: SavedAdjustmentPreset[];
   hasCopiedAdjustment: boolean;
@@ -58,6 +61,7 @@ export const AdjustmentClipInspector: React.FC<AdjustmentClipInspectorProps> = (
   clip,
   clipLocalSec,
   allClips = [],
+  motionTracks = [],
   lowerVisualTracks,
   customPresets = [],
   hasCopiedAdjustment,
@@ -624,7 +628,16 @@ export const AdjustmentClipInspector: React.FC<AdjustmentClipInspectorProps> = (
 
                 {mask.shape === 'bezier' ? (
                   <BezierMaskEditor
+                    compact
                     points={mask.points}
+                    rotationDeg={mask.rotationDeg ?? 0}
+                    onChangeRotationDeg={(deg) =>
+                      updateAdj(
+                        { mask: { ...mask, rotationDeg: deg } },
+                        undefined,
+                        'Rotar máscara de capa de ajuste'
+                      )
+                    }
                     onChange={(nextPoints) =>
                       updateAdj(
                         { mask: { ...mask, points: nextPoints } },
@@ -692,6 +705,44 @@ export const AdjustmentClipInspector: React.FC<AdjustmentClipInspectorProps> = (
                     className="w-full accent-fuchsia-500"
                   />
                 </div>
+
+                {motionTracks.length > 0 && (
+                  <div className="pt-1.5 border-t border-slate-800 space-y-1">
+                    <label className="block text-[10px] text-slate-400">
+                      Acoplar máscara a Motion Track
+                    </label>
+                    <select
+                      value={mask.trackLink?.trackId ?? ''}
+                      onChange={(e) => {
+                        const tid = e.target.value;
+                        const trk = motionTracks.find((t) => t.id === tid);
+                        updateAdj(
+                          {
+                            mask: {
+                              ...mask,
+                              trackLink: tid
+                                ? {
+                                    ...defaultTrackParentingLink(tid),
+                                    applyPerspective: trk?.mode === 'planar',
+                                  }
+                                : undefined,
+                            },
+                          },
+                          undefined,
+                          tid ? 'Acoplar máscara a track' : 'Desacoplar máscara de track'
+                        );
+                      }}
+                      className="w-full px-2 py-1 rounded bg-[#0B0D12] border border-slate-700 text-[10px] text-slate-100"
+                    >
+                      <option value="">Sin acoplar</option>
+                      {motionTracks.map((trk) => (
+                        <option key={trk.id} value={trk.id}>
+                          {trk.name} ({trk.mode})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 {/* Mask Keyframes */}
                 {onUpsertMaskKeyframe && (

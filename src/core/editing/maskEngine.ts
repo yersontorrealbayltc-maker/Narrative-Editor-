@@ -1,5 +1,12 @@
 import { clamp } from '../editing/evaluation';
-import type { KeyframeEasing, LayerMaskConfig, MaskBezierPoint, MaskKeyframe } from '../types';
+import { resolveTrackedLayerMask } from '../tracking/trackCoupling';
+import type {
+  KeyframeEasing,
+  LayerMaskConfig,
+  MaskBezierPoint,
+  MaskKeyframe,
+  MotionTrack,
+} from '../types';
 import type { RasterFrame } from '../operators/types';
 
 export interface EvaluatedLayerMask {
@@ -9,6 +16,7 @@ export interface EvaluatedLayerMask {
   y: number;
   width: number;
   height: number;
+  rotationDeg: number;
   feather: number;
   invert: boolean;
   points: MaskBezierPoint[];
@@ -30,8 +38,8 @@ export function defaultBezierMaskPoints(): MaskBezierPoint[] {
 export function cloneMaskBezierPoints(points?: MaskBezierPoint[]): MaskBezierPoint[] {
   if (!points || points.length < 3) return defaultBezierMaskPoints();
   return points.map((p) => ({
-    x: clamp(p.x, 0, 1),
-    y: clamp(p.y, 0, 1),
+    x: clamp(p.x, -0.5, 1.5),
+    y: clamp(p.y, -0.5, 1.5),
     ...(typeof p.handleInX === 'number' ? { handleInX: clamp(p.handleInX, -0.5, 1.5) } : {}),
     ...(typeof p.handleInY === 'number' ? { handleInY: clamp(p.handleInY, -0.5, 1.5) } : {}),
     ...(typeof p.handleOutX === 'number' ? { handleOutX: clamp(p.handleOutX, -0.5, 1.5) } : {}),
@@ -58,16 +66,76 @@ function lerpNum(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
+/**
+ * Resamples a closed cubic Bézier contour to `targetCount` smoothly spaced vertices
+ * so keyframes with differing vertex counts still morph smoothly without snapping.
+ */
+export function resampleClosedBezierPoints(
+  points: MaskBezierPoint[],
+  targetCount: number
+): MaskBezierPoint[] {
+  const safe = cloneMaskBezierPoints(points);
+  if (safe.length === targetCount || targetCount < 3) return safe;
+
+  const poly = sampleClosedBezierPolygon(safe, 1, 1, 16);
+  const m = poly.length;
+  const cumLen = new Float64Array(m + 1);
+  for (let i = 0; i < m; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % m];
+    cumLen[i + 1] = cumLen[i] + Math.hypot(b[0] - a[0], b[1] - a[1]);
+  }
+  const totalLen = Math.max(1e-6, cumLen[m]);
+
+  const sampled: Array<{ x: number; y: number }> = [];
+  for (let k = 0; k < targetCount; k++) {
+    const dist = (k / targetCount) * totalLen;
+    let seg = 0;
+    while (seg < m - 1 && cumLen[seg + 1] < dist) seg++;
+    const segSpan = Math.max(1e-8, cumLen[seg + 1] - cumLen[seg]);
+    const frac = clamp((dist - cumLen[seg]) / segSpan, 0, 1);
+    const a = poly[seg];
+    const b = poly[(seg + 1) % m];
+    sampled.push({
+      x: lerpNum(a[0], b[0], frac),
+      y: lerpNum(a[1], b[1], frac),
+    });
+  }
+
+  // Derive smooth Catmull-Rom cubic tangent handles
+  return sampled.map((pt, idx) => {
+    const prev = sampled[(idx - 1 + targetCount) % targetCount];
+    const next = sampled[(idx + 1) % targetCount];
+    const tx = (next.x - prev.x) / 6;
+    const ty = (next.y - prev.y) / 6;
+    return {
+      x: pt.x,
+      y: pt.y,
+      handleInX: pt.x - tx,
+      handleInY: pt.y - ty,
+      handleOutX: pt.x + tx,
+      handleOutY: pt.y + ty,
+    };
+  });
+}
+
 function lerpBezierPoints(
   aPts: MaskBezierPoint[],
   bPts: MaskBezierPoint[],
   t: number
 ): MaskBezierPoint[] {
-  if (aPts.length !== bPts.length || aPts.length < 3) {
+  if (aPts.length < 3 || bPts.length < 3) {
     return t < 0.5 ? cloneMaskBezierPoints(aPts) : cloneMaskBezierPoints(bPts);
   }
-  return aPts.map((a, idx) => {
-    const b = bPts[idx];
+  let alignedA = aPts;
+  let alignedB = bPts;
+  if (aPts.length !== bPts.length) {
+    const targetN = Math.max(aPts.length, bPts.length);
+    alignedA = resampleClosedBezierPoints(aPts, targetN);
+    alignedB = resampleClosedBezierPoints(bPts, targetN);
+  }
+  return alignedA.map((a, idx) => {
+    const b = alignedB[idx];
     const inAx = a.handleInX ?? a.x;
     const inAy = a.handleInY ?? a.y;
     const inBx = b.handleInX ?? b.x;
@@ -91,15 +159,29 @@ export function hasAnimatedMaskKeyframes(mask?: LayerMaskConfig): boolean {
   return Boolean(mask?.enabled && mask.keyframes && mask.keyframes.length >= 2);
 }
 
+export function isMaskDynamic(
+  mask?: LayerMaskConfig,
+  motionTracks?: readonly MotionTrack[]
+): boolean {
+  if (!mask?.enabled) return false;
+  if (hasAnimatedMaskKeyframes(mask)) return true;
+  if (mask.trackLink?.enabled && motionTracks) {
+    const tr = motionTracks.find((t) => t.id === mask.trackLink?.trackId);
+    if (tr && tr.keyframes.length >= 2) return true;
+  }
+  return false;
+}
+
 /**
  * Evaluates a LayerMaskConfig at `localTimeSec` (seconds relative to clip start),
- * interpolating position, size, feather, and Bézier points across MaskKeyframes.
+ * interpolating position, size, rotation, feather, and Bézier points across MaskKeyframes.
  */
 export function evaluateLayerMaskAtTime(
   mask: LayerMaskConfig,
   localTimeSec = 0
 ): EvaluatedLayerMask {
   const basePoints = cloneMaskBezierPoints(mask.points);
+  const baseRot = clamp(mask.rotationDeg ?? 0, -3600, 3600);
   const kfs = mask.keyframes
     ? [...mask.keyframes].sort((a, b) => a.timeSec - b.timeSec)
     : [];
@@ -112,6 +194,7 @@ export function evaluateLayerMaskAtTime(
       y: clamp(mask.y, 0, 1),
       width: clamp(mask.width, 0.05, 1),
       height: clamp(mask.height, 0.05, 1),
+      rotationDeg: baseRot,
       feather: clamp(mask.feather, 0, 0.4),
       invert: Boolean(mask.invert),
       points: basePoints,
@@ -125,6 +208,7 @@ export function evaluateLayerMaskAtTime(
     y: clamp(kf.y, 0, 1),
     width: clamp(kf.width, 0.05, 1),
     height: clamp(kf.height, 0.05, 1),
+    rotationDeg: clamp(kf.rotationDeg ?? baseRot, -3600, 3600),
     feather: clamp(kf.feather, 0, 0.4),
     invert: Boolean(mask.invert),
     points: kf.points && kf.points.length >= 3 ? cloneMaskBezierPoints(kf.points) : basePoints,
@@ -147,6 +231,8 @@ export function evaluateLayerMaskAtTime(
       const eased = applyMaskEasing(u, b.easing);
       const ptsA = a.points && a.points.length >= 3 ? a.points : basePoints;
       const ptsB = b.points && b.points.length >= 3 ? b.points : basePoints;
+      const rotA = a.rotationDeg ?? baseRot;
+      const rotB = b.rotationDeg ?? baseRot;
       return {
         enabled: mask.enabled,
         shape: mask.shape,
@@ -154,6 +240,7 @@ export function evaluateLayerMaskAtTime(
         y: clamp(lerpNum(a.y, b.y, eased), 0, 1),
         width: clamp(lerpNum(a.width, b.width, eased), 0.05, 1),
         height: clamp(lerpNum(a.height, b.height, eased), 0.05, 1),
+        rotationDeg: clamp(lerpNum(rotA, rotB, eased), -3600, 3600),
         feather: clamp(lerpNum(a.feather, b.feather, eased), 0, 0.4),
         invert: Boolean(mask.invert),
         points: lerpBezierPoints(ptsA, ptsB, eased),
@@ -162,6 +249,22 @@ export function evaluateLayerMaskAtTime(
   }
 
   return pickSnapshot(last);
+}
+
+/**
+ * Unified evaluator combining clip-local mask keyframes AND optional 2D/planar MotionTrack coupling.
+ */
+export function evaluateAndCoupleLayerMask(
+  mask: LayerMaskConfig,
+  localTimeSec = 0,
+  timelineSec = localTimeSec,
+  motionTracks?: readonly MotionTrack[]
+): EvaluatedLayerMask {
+  const base = evaluateLayerMaskAtTime(mask, localTimeSec);
+  if (!mask.trackLink?.enabled || !motionTracks || motionTracks.length === 0) {
+    return base;
+  }
+  return resolveTrackedLayerMask(base, mask.trackLink, motionTracks, timelineSec);
 }
 
 /**
@@ -286,8 +389,8 @@ function applyBoxBlurGray3Pass(buf: Float32Array, width: number, height: number,
 }
 
 /**
- * Rasterizes an evaluated mask (`rectangle`, `ellipse`, or `bezier`) into an 8-bit grayscale
- * alpha buffer (`Uint8Array` of size `width * height`, 0..255).
+ * Rasterizes an evaluated mask (`rectangle`, `ellipse`, or `bezier`, with optional rotation)
+ * into an 8-bit grayscale alpha buffer (`Uint8Array` of size `width * height`, 0..255).
  * Used identically by Preview (Canvas) and FFmpeg export (rawvideo grayscale mask stream).
  */
 export function rasterizeLayerMaskAlpha(
@@ -309,7 +412,6 @@ export function rasterizeLayerMaskAlpha(
     const featherPx = featherSigma * 1.6;
     const useDistanceFeather = featherPx > 0.75;
 
-    // Bounding box early-out for speed when not using distance feathering
     let minX = width;
     let maxX = 0;
     let minY = height;
@@ -355,27 +457,31 @@ export function rasterizeLayerMaskAlpha(
     return out;
   }
 
-  // Rectangle & Ellipse
+  // Rectangle & Ellipse (supports arbitrary rotationDeg)
   const cx = clamp(mask.x, 0, 1) * width;
   const cy = clamp(mask.y, 0, 1) * height;
   const mw = Math.max(4, Math.round(clamp(mask.width, 0.05, 1) * width));
   const mh = Math.max(4, Math.round(clamp(mask.height, 0.05, 1) * height));
   const rx = Math.max(2, mw / 2);
   const ry = Math.max(2, mh / 2);
-  const x0 = Math.round(cx - mw / 2);
-  const y0 = Math.round(cy - mh / 2);
-  const x1 = x0 + mw;
-  const y1 = y0 + mh;
+  const rad = -((mask.rotationDeg ?? 0) * Math.PI) / 180;
+  const hasRot = Math.abs(rad) > 1e-4;
+  const cosR = Math.cos(rad);
+  const sinR = Math.sin(rad);
 
   for (let y = 0; y < height; y++) {
     const row = y * width;
+    const dy = y - cy;
     for (let x = 0; x < width; x++) {
+      const dx = x - cx;
+      const lx = hasRot ? dx * cosR - dy * sinR : dx;
+      const ly = hasRot ? dx * sinR + dy * cosR : dy;
       let inside: boolean;
       if (mask.shape === 'rectangle') {
-        inside = x >= x0 && x < x1 && y >= y0 && y < y1;
+        inside = Math.abs(lx) <= rx && Math.abs(ly) <= ry;
       } else {
-        const nx = (x - cx) / rx;
-        const ny = (y - cy) / ry;
+        const nx = lx / rx;
+        const ny = ly / ry;
         inside = nx * nx + ny * ny <= 1;
       }
       if (mask.invert) inside = !inside;

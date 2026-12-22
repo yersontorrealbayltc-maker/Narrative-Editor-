@@ -4,13 +4,18 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import multer from 'multer';
 import { parseCubeLut, serializeCubeLut } from './src/core/color/cubeLut';
-import { createEmptyProject } from './src/core/editing/commands';
+import {
+  createEmptyProject,
+  upsertMotionTrackInProject,
+} from './src/core/editing/commands';
 import type {
   AspectRatioPreset,
   ExportSettings,
   Lut3DConfig,
   MediaAsset,
+  MotionTrackMode,
   NarrativeProject,
+  PlanarQuad,
   PreviewQuality,
   ProxyQuality,
   ProxyResolution,
@@ -37,6 +42,7 @@ import {
   startExportJob,
   type ActiveExportJob,
 } from './src/server/media/ffmpegEngine';
+import { runServerVideoTracking } from './src/server/media/ffmpeg/videoTracking';
 import {
   getProjectsRoot,
   resolveProjectDir,
@@ -970,6 +976,146 @@ export async function createApp(options?: {
       if (err instanceof Error && err.name === 'AbortError') {
         if (!res.headersSent) {
           return res.status(499).json({ error: 'Renderizado de fotograma cancelado.' });
+        }
+        return;
+      }
+      if (err instanceof SecurityPathError) {
+        return res.status(403).json({ error: err.message });
+      }
+      return handleRouteError(res, err);
+    }
+  });
+
+  app.post('/api/projects/:id/tracking/run', async (req, res) => {
+    const abortController = new AbortController();
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        abortController.abort();
+      }
+    });
+
+    try {
+      const projectDir = resolveProjectDir(req.params.id, projectsRoot);
+      const project = await loadStoredProject(req.params.id, { rootDir: projectsRoot });
+      const body = req.body as {
+        clipId?: unknown;
+        mode?: unknown;
+        name?: unknown;
+        trackId?: unknown;
+        referenceBox?: { x?: unknown; y?: unknown; width?: unknown; height?: unknown };
+        referenceQuad?: unknown;
+        searchRadiusNorm?: unknown;
+        sampleFps?: unknown;
+        analysisWidth?: unknown;
+        maxFrames?: unknown;
+        saveToProject?: unknown;
+      };
+
+      const clipId = typeof body?.clipId === 'string' ? body.clipId.trim() : '';
+      const clip = project.clips.find((c) => c.id === clipId);
+      if (!clip || (clip.kind !== 'video' && clip.kind !== 'image') || !clip.mediaId) {
+        return res.status(400).json({
+          error: 'Selecciona un clip de vídeo o imagen válido para ejecutar tracking 2D.',
+        });
+      }
+      const asset = project.media.find((m) => m.id === clip.mediaId);
+      if (!asset || !asset.hasVideo) {
+        return res.status(404).json({ error: 'Recurso multimedia de vídeo no encontrado.' });
+      }
+      // Verify realpath containment strictly inside project directory
+      await resolveWithinRealpath(projectDir, asset.relativePath);
+
+      const mode: MotionTrackMode = body?.mode === 'planar' ? 'planar' : 'point';
+      const rb = body?.referenceBox;
+      const boxX = typeof rb?.x === 'number' && Number.isFinite(rb.x) ? rb.x : 0.5;
+      const boxY = typeof rb?.y === 'number' && Number.isFinite(rb.y) ? rb.y : 0.5;
+      const boxW = typeof rb?.width === 'number' && Number.isFinite(rb.width) ? rb.width : 0.22;
+      const boxH = typeof rb?.height === 'number' && Number.isFinite(rb.height) ? rb.height : 0.22;
+
+      let referenceQuad: PlanarQuad | undefined;
+      if (
+        Array.isArray(body?.referenceQuad) &&
+        body.referenceQuad.length === 4 &&
+        body.referenceQuad.every(
+          (p) =>
+            p &&
+            typeof p === 'object' &&
+            typeof (p as { x?: unknown }).x === 'number' &&
+            Number.isFinite((p as { x: number }).x) &&
+            typeof (p as { y?: unknown }).y === 'number' &&
+            Number.isFinite((p as { y: number }).y)
+        )
+      ) {
+        referenceQuad = (body.referenceQuad as Array<{ x: number; y: number }>).map((p) => ({
+          x: Math.max(0, Math.min(1, p.x)),
+          y: Math.max(0, Math.min(1, p.y)),
+        })) as PlanarQuad;
+      }
+
+      const rawId = typeof body?.trackId === 'string' && /^[a-zA-Z0-9_-]{3,64}$/.test(body.trackId)
+        ? body.trackId
+        : `trk_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
+      const trackName =
+        typeof body?.name === 'string' && body.name.trim().length > 0
+          ? body.name.trim().slice(0, 100)
+          : mode === 'planar'
+            ? `Track Planar (${clip.name})`
+            : `Track Punto (${clip.name})`;
+
+      const searchRadiusNorm =
+        typeof body?.searchRadiusNorm === 'number' && Number.isFinite(body.searchRadiusNorm)
+          ? Math.max(0.02, Math.min(0.35, body.searchRadiusNorm))
+          : 0.14;
+      const sampleFps =
+        typeof body?.sampleFps === 'number' && Number.isFinite(body.sampleFps)
+          ? Math.max(2, Math.min(30, body.sampleFps))
+          : 12;
+      const analysisWidth =
+        typeof body?.analysisWidth === 'number' && Number.isFinite(body.analysisWidth)
+          ? Math.max(64, Math.min(320, body.analysisWidth))
+          : 240;
+      const maxFrames =
+        typeof body?.maxFrames === 'number' && Number.isFinite(body.maxFrames)
+          ? Math.max(4, Math.min(180, body.maxFrames))
+          : 120;
+
+      const result = await runServerVideoTracking({
+        projectDir,
+        clip,
+        asset,
+        trackId: rawId,
+        name: trackName,
+        mode,
+        referenceBox: {
+          x: Math.max(0.05, Math.min(0.95, boxX)),
+          y: Math.max(0.05, Math.min(0.95, boxY)),
+          width: Math.max(0.04, Math.min(0.85, boxW)),
+          height: Math.max(0.04, Math.min(0.85, boxH)),
+        },
+        referenceQuad,
+        searchRadiusNorm,
+        sampleFps,
+        analysisWidth,
+        maxFrames,
+        signal: abortController.signal,
+      });
+
+      let updatedProject: NarrativeProject | undefined;
+      if (body?.saveToProject === true) {
+        updatedProject = upsertMotionTrackInProject(project, result.track);
+        await saveStoredProject(updatedProject, projectsRoot, { clearRecovery: false });
+      }
+
+      return res.json({
+        track: result.track,
+        analyzedFrames: result.analyzedFrames,
+        analysisSize: result.analysisSize,
+        ...(updatedProject ? { project: updatedProject } : {}),
+      });
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        if (!res.headersSent) {
+          return res.status(499).json({ error: 'Tracking 2D cancelado.' });
         }
         return;
       }

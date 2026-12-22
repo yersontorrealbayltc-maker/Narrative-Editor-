@@ -41,6 +41,7 @@ interface TimelinePanelProps {
   onRemoveMarker: (markerId: string) => void;
   onAddTrack: (type: TrackType) => void;
   onAddAdjustmentClip: () => void;
+  onAddShapeClip?: () => void;
   onDuplicateTrack: (trackId: string) => void;
   onMoveTrack: (trackId: string, delta: -1 | 1) => void;
   onReorderTrack: (trackId: string, targetOrder: number) => void;
@@ -80,6 +81,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
   onRemoveMarker,
   onAddTrack,
   onAddAdjustmentClip,
+  onAddShapeClip,
   onDuplicateTrack,
   onMoveTrack,
   onReorderTrack,
@@ -248,6 +250,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
         onToggleSnap={() => setSnapEnabled((v) => !v)}
         onAddTrack={onAddTrack}
         onAddAdjustmentClip={onAddAdjustmentClip}
+        onAddShapeClip={onAddShapeClip}
         onChangePxPerSec={setPxPerSec}
       />
 

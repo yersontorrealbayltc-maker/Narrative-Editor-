@@ -16,8 +16,9 @@ import {
 import { clamp, computeFitDimensions } from '../../core/editing/evaluation';
 import {
   applyEvaluatedMaskToRasterFrame,
-  evaluateLayerMaskAtTime,
+  evaluateAndCoupleLayerMask,
 } from '../../core/editing/maskEngine';
+import { resolveTrackedPowerWindow } from '../../core/tracking';
 import {
   applyGlowRaster,
   applyHalftoneRaster,
@@ -37,8 +38,10 @@ import type {
   EffectInstance,
   LayerMaskConfig,
   MediaAsset,
+  MotionTrack,
   NodeGraph,
   ProColorGradingConfig,
+  Scene3DState,
 } from '../../core/types';
 
 export { BoundedSurfaceCache, DEFAULT_MAX_CACHED_SURFACES };
@@ -301,13 +304,28 @@ export function applyCubeLutToCanvas(
 export function applyProColorGradingToCanvas(
   canvas: HTMLCanvasElement,
   pro: ProColorGradingConfig,
-  options?: { allowShowQualifierMask?: boolean }
+  options?: {
+    allowShowQualifierMask?: boolean;
+    timelineSec?: number;
+    motionTracks?: readonly MotionTrack[];
+  }
 ): void {
   if (!hasActiveProColorGrading(pro)) return;
   const src = readCanvasAsRasterFrame(canvas);
   if (!src) return;
+  const effectivePro =
+    pro.powerWindow.enabled && pro.powerWindow.trackLink?.enabled && options?.motionTracks
+      ? {
+          ...pro,
+          powerWindow: resolveTrackedPowerWindow(
+            pro.powerWindow,
+            options.motionTracks,
+            options.timelineSec ?? 0
+          ),
+        }
+      : pro;
   const dst = createRasterFrame(src.width, src.height);
-  applyProColorGradingToRasterFrame(src, dst, pro, {
+  applyProColorGradingToRasterFrame(src, dst, effectivePro, {
     allowShowQualifierMask: options?.allowShowQualifierMask ?? true,
   });
   writeRasterFrameToCanvas(dst, canvas);
@@ -338,12 +356,14 @@ export function applyLayerMaskToCanvas(
   targetCanvas: HTMLCanvasElement,
   _maskCanvas: HTMLCanvasElement,
   mask: LayerMaskConfig,
-  localTimeSec = 0
+  localTimeSec = 0,
+  timelineSec = localTimeSec,
+  motionTracks?: readonly MotionTrack[]
 ): void {
   if (!mask.enabled) return;
   const src = readCanvasAsRasterFrame(targetCanvas);
   if (!src) return;
-  const evaluated = evaluateLayerMaskAtTime(mask, localTimeSec);
+  const evaluated = evaluateAndCoupleLayerMask(mask, localTimeSec, timelineSec, motionTracks);
   const dst = createRasterFrame(src.width, src.height);
   applyEvaluatedMaskToRasterFrame(src, dst, evaluated);
   writeRasterFrameToCanvas(dst, targetCanvas);
@@ -355,13 +375,21 @@ export function applyLayerMaskToCanvas(
  */
 export function applyEffectsChainToCanvas(
   canvas: HTMLCanvasElement,
-  effects: EffectInstance[]
+  effects: EffectInstance[],
+  clock?: { timeSec?: number; frameIndex?: number; fps?: number; clipId?: string }
 ): { appliedCount: number; warnings: string[] } {
   const enabledEffects = effects.filter((e) => e.enabled);
   if (enabledEffects.length === 0) return { appliedCount: 0, warnings: [] };
 
   const initialFrame = readCanvasAsRasterFrame(canvas);
   if (!initialFrame) return { appliedCount: 0, warnings: [] };
+
+  const fps = Math.max(1, Math.min(120, Math.round(clock?.fps ?? 30)));
+  const timeSec = clock?.timeSec ?? 0;
+  const frameIndex =
+    clock?.frameIndex !== undefined
+      ? Math.max(0, Math.round(clock.frameIndex))
+      : Math.max(0, Math.round(timeSec * fps));
 
   let current = initialFrame;
   let appliedCount = 0;
@@ -383,6 +411,11 @@ export function applyEffectsChainToCanvas(
       params: { ...op.defaultParams, ...eff.params },
       inputs: { in: current },
       output: next,
+      timeSec,
+      frameIndex,
+      fps,
+      nodeId: eff.id,
+      clipId: clock?.clipId,
     });
     current = next;
     appliedCount++;
@@ -439,6 +472,9 @@ export class CanvasCompositor {
     height: number;
     timelineSignature: string;
     evalTimeSec?: number;
+    frameIndex?: number;
+    fps?: number;
+    scene3d?: Scene3DState;
     renderTimelineFrame: (targetCtx: CanvasRenderingContext2D, w: number, h: number) => void;
     resolveMediaSource?: (mediaId: string) => MediaSourceLookup | null;
     signal?: AbortSignal;
@@ -450,10 +486,19 @@ export class CanvasCompositor {
       height,
       timelineSignature,
       evalTimeSec = 0,
+      frameIndex: rawFrameIndex,
+      fps: rawFps = 30,
+      scene3d,
       renderTimelineFrame,
       resolveMediaSource,
       signal,
     } = params;
+    const fps = Math.max(1, Math.min(120, Math.round(rawFps)));
+    const frameIndex =
+      rawFrameIndex !== undefined
+        ? Math.max(0, Math.round(rawFrameIndex))
+        : Math.max(0, Math.round(evalTimeSec * fps));
+    const exactTimeSec = frameIndex / fps;
 
     if (typeof graph.cacheMemoryLimitMb === 'number' && Number.isFinite(graph.cacheMemoryLimitMb)) {
       this.setCacheMemoryLimitMb(graph.cacheMemoryLimitMb);
@@ -593,7 +638,11 @@ export class CanvasCompositor {
         }
       }
 
-      const effectiveParams = evaluateNodeParamsAtTime(node, evalTimeSec);
+      if (node.kind === 'particles' || node.kind === 'scene_3d') {
+        extraSig = `f:${frameIndex}@${fps}:${node.kind === 'scene_3d' && scene3d ? JSON.stringify(scene3d) : ''}`;
+      }
+
+      const effectiveParams = evaluateNodeParamsAtTime(node, exactTimeSec);
       const nodeVersion = node.version ?? operator.version;
       const fullSig = `${node.kind}@${nodeVersion}:${JSON.stringify(effectiveParams)}:${inputSig}:${extraSig}`;
       const cacheKey = `${cacheNamespace}:${node.id}`;
@@ -663,6 +712,12 @@ export class CanvasCompositor {
             params: effectiveParams,
             inputs: inputFrames,
             output: outFrame,
+            frameIndex,
+            timeSec: exactTimeSec,
+            fps,
+            nodeId: node.id,
+            clipId: cacheNamespace,
+            scene3d,
           });
           writeRasterFrameToCanvas(outFrame, outCanvas);
         }

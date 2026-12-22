@@ -1,3 +1,4 @@
+import { evaluateBezierKeyframeTrack } from '../mograph/bezierGraph';
 import {
   getOperator,
   getOperatorCompatibilityWarning,
@@ -573,22 +574,12 @@ export function evaluateNodeParamAtTime(
     return out;
   };
 
-  if (timeSec <= matching[0].timeSec) return clampVal(matching[0].value);
-  if (timeSec >= matching[matching.length - 1].timeSec) {
-    return clampVal(matching[matching.length - 1].value);
-  }
-
-  for (let i = 0; i < matching.length - 1; i++) {
-    const a = matching[i];
-    const b = matching[i + 1];
-    if (timeSec >= a.timeSec && timeSec <= b.timeSec) {
-      const span = Math.max(0.0001, b.timeSec - a.timeSec);
-      const rawT = (timeSec - a.timeSec) / span;
-      const easedT = applyEasing(rawT, b.easing);
-      return clampVal(a.value + (b.value - a.value) * easedT);
-    }
-  }
-  return fallback;
+  const rawEvaluated = evaluateBezierKeyframeTrack(
+    matching,
+    timeSec,
+    typeof fallback === 'number' ? fallback : 0
+  );
+  return clampVal(rawEvaluated);
 }
 
 export function evaluateNodeParamsAtTime(
@@ -872,26 +863,28 @@ export function compileCompositorGraph(rawGraph: NodeGraph): CompiledCompositorG
 
     const fromDef = NODE_DEFINITIONS[fromNode.kind];
     const toDef = NODE_DEFINITIONS[toNode.kind];
-    const outSpec = fromDef?.outputs.find((o) => o.name === edge.fromPort);
-    const inSpec = toDef?.inputs.find((i) => i.name === edge.toPort);
+    if (fromDef && toDef) {
+      const outSpec = fromDef.outputs.find((o) => o.name === edge.fromPort);
+      const inSpec = toDef.inputs.find((i) => i.name === edge.toPort);
 
-    if (!outSpec) {
-      const msg = `Puerto de salida "${edge.fromPort}" inexistente en "${fromNode.label}".`;
-      errors.push(msg);
-      nodeDiagnostics[fromNode.id] = { status: 'error', message: msg };
-      continue;
-    }
-    if (!inSpec) {
-      const msg = `Puerto de entrada "${edge.toPort}" inexistente en "${toNode.label}".`;
-      errors.push(msg);
-      nodeDiagnostics[toNode.id] = { status: 'error', message: msg };
-      continue;
-    }
-    if (!arePortTypesCompatible(outSpec.dataType, inSpec.dataType)) {
-      const msg = `Tipos incompatibles (${outSpec.dataType} → ${inSpec.dataType}) entre "${fromNode.label}" y "${toNode.label}".`;
-      errors.push(msg);
-      nodeDiagnostics[toNode.id] = { status: 'error', message: msg };
-      continue;
+      if (!outSpec) {
+        const msg = `Puerto de salida "${edge.fromPort}" inexistente en "${fromNode.label}".`;
+        errors.push(msg);
+        nodeDiagnostics[fromNode.id] = { status: 'error', message: msg };
+        continue;
+      }
+      if (!inSpec) {
+        const msg = `Puerto de entrada "${edge.toPort}" inexistente en "${toNode.label}".`;
+        errors.push(msg);
+        nodeDiagnostics[toNode.id] = { status: 'error', message: msg };
+        continue;
+      }
+      if (!arePortTypesCompatible(outSpec.dataType, inSpec.dataType)) {
+        const msg = `Tipos incompatibles (${outSpec.dataType} → ${inSpec.dataType}) entre "${fromNode.label}" y "${toNode.label}".`;
+        errors.push(msg);
+        nodeDiagnostics[toNode.id] = { status: 'error', message: msg };
+        continue;
+      }
     }
 
     const portKey = `${toNode.id}:${edge.toPort}`;
@@ -1143,48 +1136,15 @@ export function inspectProjectExportCompatibility(
   };
 }
 
-function applyEasing(t: number, easing: Keyframe['easing']): number {
-  const c = Math.max(0, Math.min(1, t));
-  switch (easing) {
-    case 'ease-in':
-      return c * c;
-    case 'ease-out':
-      return 1 - (1 - c) * (1 - c);
-    case 'ease-in-out':
-      return c < 0.5 ? 2 * c * c : 1 - Math.pow(-2 * c + 2, 2) / 2;
-    case 'linear':
-    default:
-      return c;
-  }
-}
-
 export function evaluateKeyframeProperty(
   keyframes: Keyframe[],
   property: Keyframe['property'],
   localTimeSec: number,
   fallbackValue: number
 ): number {
-  const matching = keyframes
-    .filter((k) => k.property === property)
-    .sort((a, b) => a.timeSec - b.timeSec);
-
+  const matching = keyframes.filter((k) => k.property === property);
   if (matching.length === 0) return fallbackValue;
-  if (localTimeSec <= matching[0].timeSec) return matching[0].value;
-  if (localTimeSec >= matching[matching.length - 1].timeSec) {
-    return matching[matching.length - 1].value;
-  }
-
-  for (let i = 0; i < matching.length - 1; i++) {
-    const a = matching[i];
-    const b = matching[i + 1];
-    if (localTimeSec >= a.timeSec && localTimeSec <= b.timeSec) {
-      const span = Math.max(0.0001, b.timeSec - a.timeSec);
-      const rawT = (localTimeSec - a.timeSec) / span;
-      const easedT = applyEasing(rawT, b.easing);
-      return a.value + (b.value - a.value) * easedT;
-    }
-  }
-  return fallbackValue;
+  return evaluateBezierKeyframeTrack(matching, localTimeSec, fallbackValue);
 }
 
 export function evaluateClipTransformAtTime(

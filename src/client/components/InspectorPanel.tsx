@@ -5,6 +5,7 @@ import type {
   EffectInstance,
   Keyframe,
   MediaAsset,
+  MotionTrack,
   ProjectSettings,
   SavedAdjustmentPreset,
   TimelineClip,
@@ -30,6 +31,7 @@ interface InspectorPanelProps {
   workMode: WorkMode;
   allTracks: TimelineTrack[];
   allClips?: TimelineClip[];
+  motionTracks?: MotionTrack[];
   customAdjustmentPresets?: SavedAdjustmentPreset[];
   playheadSec?: number;
   selectedClip: TimelineClip | null;
@@ -92,6 +94,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   workMode,
   allTracks,
   allClips = [],
+  motionTracks = [],
   customAdjustmentPresets = [],
   playheadSec = 0,
   selectedClip,
@@ -260,6 +263,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 clip={selectedClip}
                 clipLocalSec={clipLocalSec}
                 allClips={allClips}
+                motionTracks={motionTracks}
                 lowerVisualTracks={lowerVisualTracks}
                 customPresets={customAdjustmentPresets}
                 hasCopiedAdjustment={hasCopiedAdjustment}

@@ -95,4 +95,24 @@ export {
   type LoudnessTargetPreset,
 } from './commands/audioBuses';
 
+export {
+  defaultTrackParentingLink,
+  deleteMotionTrackFromProject,
+  getProjectMotionTracks,
+  removeClipMaskKeyframeInProject,
+  repairMotionTrackSegmentInProject,
+  upsertClipMaskKeyframeInProject,
+  upsertMotionTrackAnchorInProject,
+  upsertMotionTrackInProject,
+} from './commands/tracking';
+
+export {
+  addShapeClipToProject,
+  createShapeItem,
+  defaultShapeLayerConfig,
+  defaultShapeTransform,
+  updateShapeLayerInProject,
+  upsertBezierKeyframeInProject,
+} from './commands/mograph';
+
 export { HistoryManager, type HistoryEntry } from './commands/history';

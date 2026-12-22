@@ -7,6 +7,7 @@ import {
   Redo2,
   Scissors,
   Sliders,
+  Sparkles,
   Trash2,
   Undo2,
   ZoomIn,
@@ -40,6 +41,7 @@ interface TimelineToolbarProps {
   onToggleSnap: () => void;
   onAddTrack: (type: TrackType) => void;
   onAddAdjustmentClip: () => void;
+  onAddShapeClip?: () => void;
   onChangePxPerSec: (px: number) => void;
 }
 
@@ -63,6 +65,7 @@ export const TimelineToolbar: React.FC<TimelineToolbarProps> = ({
   onToggleSnap,
   onAddTrack,
   onAddAdjustmentClip,
+  onAddShapeClip,
   onChangePxPerSec,
 }) => {
   return (
@@ -217,6 +220,16 @@ export const TimelineToolbar: React.FC<TimelineToolbarProps> = ({
         >
           <Sliders className="w-3 h-3 text-amber-400" /> Capa Ajuste
         </button>
+        {onAddShapeClip && (
+          <button
+            type="button"
+            onClick={onAddShapeClip}
+            title="Insertar nueva Capa Vectorial (Shape Layer) en el cabezal actual"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-cyan-500/40 bg-cyan-500/15 hover:bg-cyan-500/25 text-[11px] text-cyan-200 cursor-pointer"
+          >
+            <Sparkles className="w-3 h-3 text-cyan-400" /> Forma
+          </button>
+        )}
 
         <span className="h-4 w-px bg-slate-800 mx-1" aria-hidden="true" />
 

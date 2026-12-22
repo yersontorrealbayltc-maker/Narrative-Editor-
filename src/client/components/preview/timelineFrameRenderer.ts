@@ -7,9 +7,12 @@ import {
   getActiveClipsAtTime,
   type EvaluatedParityColor,
 } from '../../../core/editing/evaluation';
+import { renderShapeLayerFrame } from '../../../core/mograph';
+import { resolveTrackedClipTransform } from '../../../core/tracking';
 import type {
   Lut3DConfig,
   MediaAsset,
+  MotionTrack,
   NarrativeProject,
   TimelineClip,
   TimelineTrack,
@@ -33,12 +36,17 @@ export function applyParityEffectsToCanvas(
   canvas: HTMLCanvasElement,
   scratchCanvas: HTMLCanvasElement,
   cc: EvaluatedParityColor | null,
-  resolveLut?: (lut?: Lut3DConfig) => CubeLut3D | null
+  resolveLut?: (lut?: Lut3DConfig) => CubeLut3D | null,
+  trackingContext?: { timelineSec: number; motionTracks?: readonly MotionTrack[] }
 ): void {
   if (!cc) return;
   applyLiftGammaGainToCanvas(canvas, cc.lift, cc.gamma, cc.gain);
   if (cc.proGrading && hasActiveProColorGrading(cc.proGrading)) {
-    applyProColorGradingToCanvas(canvas, cc.proGrading, { allowShowQualifierMask: true });
+    applyProColorGradingToCanvas(canvas, cc.proGrading, {
+      allowShowQualifierMask: true,
+      timelineSec: trackingContext?.timelineSec,
+      motionTracks: trackingContext?.motionTracks,
+    });
   }
   if (cc.lut3d && cc.lut3d.intensity > 0.01 && resolveLut) {
     const cube = resolveLut(cc.lut3d);
@@ -146,12 +154,18 @@ export function renderTimelineFrameToCanvas(
     parity: ReturnType<typeof evaluateClipParityState>
   ) => {
     if (srcW <= 0 || srcH <= 0 || !parity.isVisuallyVisible) return;
+    const resolvedTransform = resolveTrackedClipTransform(
+      parity.transform,
+      clipObj.transformTrackLink,
+      project.motionTracks,
+      playheadSec
+    );
     const { drawW, drawH, evenW, evenH } = computeFitDimensions(
       srcW,
       srcH,
       w,
       h,
-      parity.transform.scale
+      resolvedTransform.scale
     );
 
     const matchingSelectives = !bypassEffects
@@ -161,19 +175,21 @@ export function renderTimelineFrameToCanvas(
       : [];
 
     const hasEnabledClipEffects = clipObj.effects.some((e) => e.enabled);
+    const hasClipMask = Boolean(clipObj.mask?.enabled);
     const needsOffscreenEffects =
       !bypassEffects &&
       (hasAnyVisualEffect(parity.colorCorrection) ||
         hasEnabledClipEffects ||
+        hasClipMask ||
         matchingSelectives.length > 0);
 
     const cx =
       w / 2 +
-      parity.transform.x * (w / 2) +
+      resolvedTransform.x * (w / 2) +
       parity.transition.slideShiftXNorm * w;
     const cy =
       h / 2 +
-      parity.transform.y * (h / 2) +
+      resolvedTransform.y * (h / 2) +
       parity.transition.slideShiftYNorm * h;
 
     const applyWipeClipIfNeeded = () => {
@@ -206,11 +222,16 @@ export function renderTimelineFrameToCanvas(
           clipScratch,
           compositor.getScratchCanvas(cw, ch),
           parity.colorCorrection,
-          resolveCubeLut
+          resolveCubeLut,
+          { timelineSec: playheadSec, motionTracks: project.motionTracks }
         );
 
         if (hasEnabledClipEffects) {
-          applyEffectsChainToCanvas(clipScratch, clipObj.effects);
+          applyEffectsChainToCanvas(clipScratch, clipObj.effects, {
+            timeSec: Math.max(0, playheadSec - clipObj.startSec),
+            fps: project.settings.fps,
+            clipId: clipObj.id,
+          });
         }
 
         for (const sel of matchingSelectives) {
@@ -236,6 +257,8 @@ export function renderTimelineFrameToCanvas(
               width: cw,
               height: ch,
               evalTimeSec: selLocalSec,
+              fps: project.settings.fps,
+              scene3d: project.scene3d,
               timelineSignature: `sel:${playheadSec.toFixed(2)}:${clipObj.id}:${sel.clip.id}`,
               renderTimelineFrame: (subCtx, sw, sh) => {
                 subCtx.drawImage(clipScratch, 0, 0, sw, sh);
@@ -260,10 +283,15 @@ export function renderTimelineFrameToCanvas(
               adjScratch,
               compositor.getScratchCanvas(cw, ch),
               adjParity.colorCorrection,
-              resolveCubeLut
+              resolveCubeLut,
+              { timelineSec: playheadSec, motionTracks: project.motionTracks }
             );
             if (sel.clip.effects.some((e) => e.enabled)) {
-              applyEffectsChainToCanvas(adjScratch, sel.clip.effects);
+              applyEffectsChainToCanvas(adjScratch, sel.clip.effects, {
+                timeSec: selLocalSec,
+                fps: project.settings.fps,
+                clipId: sel.clip.id,
+              });
             }
           }
 
@@ -272,7 +300,9 @@ export function renderTimelineFrameToCanvas(
               adjScratch,
               compositor.getMaskCanvas(cw, ch),
               sel.clip.adjustment.mask,
-              selLocalSec
+              selLocalSec,
+              playheadSec,
+              project.motionTracks
             );
           }
 
@@ -283,13 +313,25 @@ export function renderTimelineFrameToCanvas(
             adjParity.transform.opacity
           );
         }
+
+        if (clipObj.mask?.enabled) {
+          const clipLocalSec = Math.max(0, playheadSec - clipObj.startSec);
+          applyLayerMaskToCanvas(
+            clipScratch,
+            compositor.getMaskCanvas(cw, ch),
+            clipObj.mask,
+            clipLocalSec,
+            playheadSec,
+            project.motionTracks
+          );
+        }
       }
 
       targetCtx.save();
-      targetCtx.globalAlpha = parity.transform.opacity;
+      targetCtx.globalAlpha = resolvedTransform.opacity;
       targetCtx.translate(cx, cy);
-      if (Math.abs(parity.transform.rotationDeg) > 0.05) {
-        targetCtx.rotate((parity.transform.rotationDeg * Math.PI) / 180);
+      if (Math.abs(resolvedTransform.rotationDeg) > 0.05) {
+        targetCtx.rotate((resolvedTransform.rotationDeg * Math.PI) / 180);
       }
       applyWipeClipIfNeeded();
       targetCtx.drawImage(clipScratch, -drawW / 2, -drawH / 2, drawW, drawH);
@@ -298,10 +340,10 @@ export function renderTimelineFrameToCanvas(
     }
 
     targetCtx.save();
-    targetCtx.globalAlpha = parity.transform.opacity;
+    targetCtx.globalAlpha = resolvedTransform.opacity;
     targetCtx.translate(cx, cy);
-    if (Math.abs(parity.transform.rotationDeg) > 0.05) {
-      targetCtx.rotate((parity.transform.rotationDeg * Math.PI) / 180);
+    if (Math.abs(resolvedTransform.rotationDeg) > 0.05) {
+      targetCtx.rotate((resolvedTransform.rotationDeg * Math.PI) / 180);
     }
     applyWipeClipIfNeeded();
     targetCtx.drawImage(source, -drawW / 2, -drawH / 2, drawW, drawH);
@@ -333,6 +375,8 @@ export function renderTimelineFrameToCanvas(
           width: w,
           height: h,
           evalTimeSec: localTimeSec,
+          fps: project.settings.fps,
+          scene3d: project.scene3d,
           timelineSignature: `base:${playheadSec.toFixed(2)}:${activeItems.map((i) => i.clip.id).join(',')}`,
           renderTimelineFrame: (subCtx, sw, sh) => {
             subCtx.drawImage(targetCtx.canvas, 0, 0, sw, sh);
@@ -356,10 +400,15 @@ export function renderTimelineFrameToCanvas(
           adjScratch,
           compositor.getScratchCanvas(w, h),
           parity.colorCorrection,
-          resolveCubeLut
+          resolveCubeLut,
+          { timelineSec: playheadSec, motionTracks: project.motionTracks }
         );
         if (clip.effects.some((e) => e.enabled)) {
-          applyEffectsChainToCanvas(adjScratch, clip.effects);
+          applyEffectsChainToCanvas(adjScratch, clip.effects, {
+            timeSec: localTimeSec,
+            fps: project.settings.fps,
+            clipId: clip.id,
+          });
         }
       }
 
@@ -368,7 +417,9 @@ export function renderTimelineFrameToCanvas(
           adjScratch,
           compositor.getMaskCanvas(w, h),
           clip.adjustment.mask,
-          localTimeSec
+          localTimeSec,
+          playheadSec,
+          project.motionTracks
         );
       }
 
@@ -459,6 +510,20 @@ export function renderTimelineFrameToCanvas(
         targetCtx.fillText(drawLabel, tx, ty);
       }
       targetCtx.restore();
+      continue;
+    }
+
+    if (clip.kind === 'shape') {
+      if (!parity.isVisuallyVisible || !clip.shapeLayer) continue;
+      const shapeFrame = renderShapeLayerFrame(clip.shapeLayer, localTimeSec, w, h);
+      const shpCanvas = compositor.getScratchCanvas(w, h);
+      const sCtx = shpCanvas.getContext('2d');
+      if (sCtx) {
+        const imgData = sCtx.createImageData(w, h);
+        imgData.data.set(shapeFrame.data);
+        sCtx.putImageData(imgData, 0, 0);
+        drawTransformedMedia(shpCanvas, w, h, clip, track, parity);
+      }
       continue;
     }
 

@@ -4,9 +4,9 @@ import type { MediaAsset, TimelineClip, TimelineTrack, TrackType } from '../../.
 
 function isCompatibleTrack(clipKind: TimelineClip['kind'], trackType: TrackType): boolean {
   if (trackType === 'adjustment') return clipKind === 'adjustment';
-  if (trackType === 'text') return clipKind === 'text';
+  if (trackType === 'text') return clipKind === 'text' || clipKind === 'shape';
   if (trackType === 'audio') return clipKind === 'audio';
-  if (trackType === 'video') return clipKind === 'video' || clipKind === 'image';
+  if (trackType === 'video') return clipKind === 'video' || clipKind === 'image' || clipKind === 'shape';
   return false;
 }
 
@@ -15,6 +15,9 @@ function clipColorClass(clip: TimelineClip, isSelected: boolean): string {
   if (clip.kind === 'adjustment') {
     const disabledCls = clip.adjustment?.enabled === false ? 'opacity-45' : '';
     return `bg-gradient-to-r from-amber-600/70 to-fuchsia-700/70 hover:from-amber-600/90 hover:to-fuchsia-700/90 border-amber-300/60 ${ring} ${disabledCls}`;
+  }
+  if (clip.kind === 'shape') {
+    return `bg-gradient-to-r from-cyan-700/80 to-indigo-700/80 hover:from-cyan-600/90 hover:to-indigo-600/90 border-cyan-300/50 ${ring}`;
   }
   if (clip.kind === 'audio') return `bg-emerald-700/75 hover:bg-emerald-700/90 ${ring}`;
   if (clip.kind === 'text') return `bg-violet-700/75 hover:bg-violet-700/90 ${ring}`;

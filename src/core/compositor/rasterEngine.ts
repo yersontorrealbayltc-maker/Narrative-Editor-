@@ -16,6 +16,7 @@ import type {
   EffectInstance,
   MediaAsset,
   NodeGraph,
+  Scene3DState,
 } from '../types';
 import {
   compileCompositorGraph,
@@ -74,9 +75,16 @@ export interface RasterExecutionResult {
  */
 export function executeEffectChainRaster(
   src: RasterFrame,
-  effects: EffectInstance[]
+  effects: EffectInstance[],
+  clock?: { timeSec?: number; frameIndex?: number; fps?: number; clipId?: string }
 ): RasterFrame {
   let current = cloneRasterFrame(src);
+  const fps = Math.max(1, Math.min(120, Math.round(clock?.fps ?? 30)));
+  const timeSec = clock?.timeSec ?? 0;
+  const frameIndex =
+    clock?.frameIndex !== undefined
+      ? Math.max(0, Math.round(clock.frameIndex))
+      : Math.max(0, Math.round(timeSec * fps));
   for (const eff of effects) {
     if (!eff.enabled) continue;
     const op = getOperator(eff.type);
@@ -93,6 +101,11 @@ export function executeEffectChainRaster(
       params: { ...op.defaultParams, ...eff.params },
       inputs: { in: current },
       output: next,
+      timeSec,
+      frameIndex,
+      fps,
+      nodeId: eff.id,
+      clipId: clock?.clipId,
     });
     current.data.fill(0);
     current = next;
@@ -152,6 +165,9 @@ export class RasterCompositorEngine {
     height: number;
     timelineSignature: string;
     evalTimeSec?: number;
+    frameIndex?: number;
+    fps?: number;
+    scene3d?: Scene3DState;
     renderTimelineFrame: (width: number, height: number) => RasterFrame;
     resolveMediaSource?: (mediaId: string) => RasterMediaLookup | null;
     signal?: AbortSignal;
@@ -163,10 +179,19 @@ export class RasterCompositorEngine {
       height,
       timelineSignature,
       evalTimeSec = 0,
+      frameIndex: rawFrameIndex,
+      fps: rawFps = 30,
+      scene3d,
       renderTimelineFrame,
       resolveMediaSource,
       signal,
     } = params;
+    const fps = Math.max(1, Math.min(120, Math.round(rawFps)));
+    const frameIndex =
+      rawFrameIndex !== undefined
+        ? Math.max(0, Math.round(rawFrameIndex))
+        : Math.max(0, Math.round(evalTimeSec * fps));
+    const exactTimeSec = frameIndex / fps;
 
     if (typeof graph.cacheMemoryLimitMb === 'number' && Number.isFinite(graph.cacheMemoryLimitMb)) {
       this.setCacheMemoryLimitMb(graph.cacheMemoryLimitMb);
@@ -302,7 +327,11 @@ export class RasterCompositorEngine {
         }
       }
 
-      const effectiveParams = evaluateNodeParamsAtTime(node, evalTimeSec);
+      if (node.kind === 'particles' || node.kind === 'scene_3d') {
+        extraSig = `f:${frameIndex}@${fps}:${node.kind === 'scene_3d' && scene3d ? JSON.stringify(scene3d) : ''}`;
+      }
+
+      const effectiveParams = evaluateNodeParamsAtTime(node, exactTimeSec);
       const nodeVersion = node.version ?? operator.version;
       const fullSig = `${node.kind}@${nodeVersion}:${JSON.stringify(effectiveParams)}:${inputSig}:${extraSig}`;
       const cacheKey = `${cacheNamespace}:${node.id}`;
@@ -332,6 +361,12 @@ export class RasterCompositorEngine {
           params: effectiveParams,
           inputs: inputFrames,
           output: outFrame,
+          frameIndex,
+          timeSec: exactTimeSec,
+          fps,
+          nodeId: node.id,
+          clipId: cacheNamespace,
+          scene3d,
           renderTimelineFrame,
           resolveMediaFrame: (mediaId) =>
             externalMedia && externalMedia.asset.id === mediaId

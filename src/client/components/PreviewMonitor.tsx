@@ -1038,7 +1038,7 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
               i.clip.kind === 'video'
                 ? videoPoolRef.current.get(i.clip.id)?.el.currentTime.toFixed(2) ?? '0'
                 : '0';
-            return `${i.clip.id}:${vTime}:${i.clip.keyframes.length > 0 || i.clip.textStyle?.kineticPreset ? i.localTimeSec.toFixed(2) : 's'}:${JSON.stringify(i.clip.transform)}:${JSON.stringify(i.clip.colorCorrection ?? null)}:${JSON.stringify(i.clip.effects)}:${JSON.stringify(i.clip.adjustment ?? null)}:${JSON.stringify(i.clip.textStyle ?? null)}:${i.track.hidden}`;
+            return `${i.clip.id}:${vTime}:${i.clip.keyframes.length > 0 || i.clip.textStyle?.kineticPreset || i.clip.kind === 'shape' ? i.localTimeSec.toFixed(2) : 's'}:${JSON.stringify(i.clip.transform)}:${JSON.stringify(i.clip.colorCorrection ?? null)}:${JSON.stringify(i.clip.effects)}:${JSON.stringify(i.clip.adjustment ?? null)}:${JSON.stringify(i.clip.textStyle ?? null)}:${JSON.stringify(i.clip.shapeLayer ?? null)}:${i.track.hidden}`;
           }),
         ].join('|');
 
@@ -1048,6 +1048,8 @@ export const PreviewMonitor: React.FC<PreviewMonitorProps> = ({
           width: renderWidth,
           height: renderHeight,
           evalTimeSec: playheadSec,
+          fps: project.settings.fps,
+          scene3d: project.scene3d,
           timelineSignature,
           renderTimelineFrame: (tCtx, w, h) => renderTimelineScene(tCtx, w, h, false),
           resolveMediaSource,

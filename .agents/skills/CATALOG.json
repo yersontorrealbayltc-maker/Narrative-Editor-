@@ -1,7 +1,7 @@
 {
-  "schemaVersion": "1.1.0",
+  "schemaVersion": "1.3.0",
   "project": "narrative-editor",
-  "description": "Catálogo de skills profesionales de ingeniería de audio (Fase B4) y corrección de color / vídeo (Fase B5) integradas en Narrative Editor.",
+  "description": "Catálogo de skills profesionales de ingeniería de audio (Fase B4), corrección de color / vídeo (Fase B5), máscaras Bézier / tracking 2D verificable (Fase B6) y Motion Graphics / VFX determinista (Fase B7) integradas en Narrative Editor.",
   "skills": [
     {
       "id": "audio-expert",
@@ -140,6 +140,74 @@
         "src/core/color/proColorGrading.ts",
         "src/core/color/frameAnalysis.ts",
         "src/server/media/ffmpeg/videoFilters.ts"
+      ]
+    },
+    {
+      "id": "using-object-tracking",
+      "upstream": "nagellabs/libi",
+      "installCli": "npx skills add https://github.com/nagellabs/libi --skill using-object-tracking",
+      "category": "Tracking 2D verificable y acoplamiento de overlays",
+      "path": ".agents/skills/using-object-tracking/SKILL.md",
+      "mappedModules": [
+        "src/core/tracking/tracker2d.ts",
+        "src/core/tracking/trackCoupling.ts",
+        "src/core/editing/commands/tracking.ts",
+        "src/client/components/TrackingStudioPanel.tsx"
+      ]
+    },
+    {
+      "id": "mediapipe-tracking",
+      "upstream": "aeren23/image-processing-skills",
+      "installCli": "npx skills add https://github.com/aeren23/image-processing-skills --skill mediapipe-tracking",
+      "category": "Tracking de puntos y referencias en vídeo",
+      "path": ".agents/skills/mediapipe-tracking/SKILL.md",
+      "mappedModules": [
+        "src/core/tracking/tracker2d.ts",
+        "src/core/tracking/homography.ts",
+        "src/server/media/ffmpeg/videoTracking.ts"
+      ]
+    },
+    {
+      "id": "desktop-video-editing",
+      "upstream": "iamaanahmad/agents-video-editing-skills",
+      "installCli": "npx skills add https://github.com/iamaanahmad/agents-video-editing-skills --skill desktop-video-editing",
+      "category": "Edición y flujos de vídeo de escritorio",
+      "path": ".agents/skills/desktop-video-editing/SKILL.md",
+      "mappedModules": [
+        "src/server/media/ffmpeg/videoFilters.ts",
+        "src/server/media/ffmpeg/exportJobs.ts",
+        "src/server/media/ffmpeg/videoTracking.ts",
+        "src/core/validation.ts"
+      ]
+    },
+    {
+      "id": "narrative-masks-tracking",
+      "upstream": "narrative-editor/internal-standard",
+      "category": "Estándar propio de Máscaras Bézier y Tracking 2D/Planar",
+      "path": ".agents/skills/narrative-masks-tracking/SKILL.md",
+      "mappedModules": [
+        "src/core/editing/maskEngine.ts",
+        "src/core/tracking/homography.ts",
+        "src/core/tracking/tracker2d.ts",
+        "src/core/tracking/trackCoupling.ts",
+        "src/client/components/inspector/BezierMaskEditor.tsx",
+        "src/client/components/TrackingStudioPanel.tsx"
+      ]
+    },
+    {
+      "id": "phase-b7-mograph-vfx",
+      "upstream": "narrative-editor/internal-standard",
+      "category": "Motion Graphics, Graph Editor Bézier y VFX determinista (Fase B7)",
+      "path": ".agents/skills/phase-b7-mograph-vfx/SKILL.md",
+      "mappedModules": [
+        "src/core/mograph/bezierGraph.ts",
+        "src/core/mograph/shapeLayerEngine.ts",
+        "src/core/mograph/particlesEngine.ts",
+        "src/core/mograph/scene3dRenderer.ts",
+        "src/core/operators/registry.ts",
+        "src/server/media/ffmpeg/videoFilters.ts",
+        "src/client/components/GraphEditorPanel.tsx",
+        "src/client/components/MotionGraphicsStudioPanel.tsx"
       ]
     }
   ]

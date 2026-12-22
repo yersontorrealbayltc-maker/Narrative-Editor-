@@ -27,6 +27,7 @@ import { probeMediaFile } from './probe';
 import {
   appendAdjustmentClipVideoSteps,
   appendMediaClipVideoSteps,
+  appendShapeClipVideoSteps,
   appendTextClipVideoSteps,
   buildNodeGraphFilterSteps,
   type FfmpegBuilderState,
@@ -73,6 +74,8 @@ export function buildFfmpegArgsForProject(
     targetH,
     targetFps,
     totalDurationSec,
+    motionTracks: project.motionTracks,
+    scene3d: project.scene3d,
     tempCacheFiles: [],
   };
 
@@ -117,6 +120,11 @@ export function buildFfmpegArgsForProject(
         parity,
         project.settings.height
       );
+      continue;
+    }
+
+    if (clip.kind === 'shape') {
+      currentVideoLabel = appendShapeClipVideoSteps(state, currentVideoLabel, clip, parity);
       continue;
     }
 
@@ -177,6 +185,28 @@ export function buildFfmpegArgsForProject(
     currentVideoLabel = buildNodeGraphFilterSteps(state, project.nodeGraph, currentVideoLabel);
   }
 
+  const usesRec709MographPipeline =
+    project.clips.some(
+      (c) =>
+        c.kind === 'shape' ||
+        c.effects.some((e) => e.enabled && e.type === 'particles')
+    ) ||
+    Boolean(
+      project.nodeGraph?.enabled &&
+        project.nodeGraph.nodes.some(
+          (n) => n.enabled !== false && (n.kind === 'scene_3d' || n.kind === 'particles')
+        )
+    );
+
+  // Explicit Rec.709 (BT.709) conversion for RGB/Rec.709 Motion Graphics, Particles & Scene3D pipelines
+  if (usesRec709MographPipeline) {
+    const finalBt709Label = 'vout_bt709';
+    state.filterSteps.push(
+      `[${currentVideoLabel}]scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int,format=yuv420p[${finalBt709Label}]`
+    );
+    currentVideoLabel = finalBt709Label;
+  }
+
   if (!videoOnly) {
     appendMasterAudioMix(state, audioCollector, project.settings, project.audioBuses);
   }
@@ -234,6 +264,13 @@ export function buildFfmpegArgsForProject(
     `[${currentVideoLabel}]`,
     '-map',
     '[aout]',
+    '-r',
+    String(targetFps),
+    '-vsync',
+    'cfr',
+    ...(usesRec709MographPipeline
+      ? ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709']
+      : []),
     '-t',
     totalDurationSec.toFixed(3),
     ...codecArgs,

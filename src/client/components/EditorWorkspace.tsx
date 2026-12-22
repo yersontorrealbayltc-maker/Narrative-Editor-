@@ -8,6 +8,7 @@ import {
   addClipFromAssetToProject,
   addEffectToClip,
   addMarkerToProject,
+  addShapeClipToProject,
   addTextClipToProject,
   addTrackToProject,
   applyAdjustmentLayerToClips,
@@ -23,6 +24,7 @@ import {
   defaultScene3DState,
   deleteAdjustmentPresetFromProject,
   deleteClipFromProject,
+  deleteMotionTrackFromProject,
   duplicateClipInProject,
   duplicateTrackInProject,
   getProjectTotalDuration,
@@ -33,10 +35,12 @@ import {
   removeAudioBusFromProject,
   removeClipEffect,
   removeClipKeyframe,
+  removeClipMaskKeyframeInProject,
   removeMarkerFromProject,
   removeTrackFromProject,
   reorderClipEffect,
   reorderTrackInProject,
+  repairMotionTrackSegmentInProject,
   saveAdjustmentPresetInProject,
   setAdjustmentGroupEnabledInProject,
   setAdjustmentLayerGroupInProject,
@@ -49,9 +53,14 @@ import {
   updateClipEffect,
   updateClipInProject,
   updateProjectSettings,
+  updateShapeLayerInProject,
   updateTrackInProject,
   upsertAdjustmentMaskKeyframeInProject,
+  upsertBezierKeyframeInProject,
   upsertClipKeyframe,
+  upsertClipMaskKeyframeInProject,
+  upsertMotionTrackAnchorInProject,
+  upsertMotionTrackInProject,
 } from '../../core/editing/commands';
 import { getVideoEffectRecipe } from '../../core/operators';
 import type {
@@ -61,12 +70,14 @@ import type {
   EffectInstance,
   Keyframe,
   MediaAsset,
+  MotionTrack,
   NarrativeProject,
   NodeGraph,
   PreviewQuality,
   ProxyQuality,
   ProxyResolution,
   Scene3DState,
+  ShapeItemKind,
   TimelineClip,
   TimelineTrack,
   TrackType,
@@ -81,12 +92,14 @@ import { ColorGradingStudioPanel } from './ColorGradingStudioPanel';
 import { ExportModal } from './ExportModal';
 import { InspectorPanel } from './InspectorPanel';
 import { MediaLibraryPanel } from './MediaLibraryPanel';
+import { MotionGraphicsStudioPanel } from './MotionGraphicsStudioPanel';
 import { NodeCompositorPanel } from './NodeCompositorPanel';
 import { PreviewMonitor } from './PreviewMonitor';
 import type { LiveMasterAudioMetrics } from './preview/webAudioPlayer';
 import { ProjectVersionsModal } from './ProjectVersionsModal';
 import { Scene3DPanel } from './Scene3DPanel';
 import { TimelinePanel } from './TimelinePanel';
+import { TrackingStudioPanel } from './TrackingStudioPanel';
 import { EditorHeader, type CenterViewTab } from './workspace/EditorHeader';
 import { useEditorShortcuts } from './workspace/useEditorShortcuts';
 import { useMediaActions } from './workspace/useMediaActions';
@@ -429,6 +442,18 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'No se pudo añadir capa de ajuste');
     }
+  };
+
+  const handleAddShapeClip = (kind: ShapeItemKind = 'rect') => {
+    setErrorBanner(null);
+    const { project: next, clip } = addShapeClipToProject(projectRef.current, {
+      startSec: playheadSec,
+      durationSec: 4,
+      initialKind: kind,
+    });
+    commitChange(next, `Añadir capa vectorial (${kind})`);
+    setSelectedClipId(clip.id);
+    setSelectedTrackId(null);
   };
 
   const handleAddTrack = (type: TrackType) => {
@@ -960,7 +985,8 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
             >
               <div
                 className={
-                  centerTab === 'color' && workMode !== 'simple'
+                  (centerTab === 'color' || centerTab === 'tracking' || centerTab === 'mograph') &&
+                  workMode !== 'simple'
                     ? 'h-[44%] min-h-[210px] shrink-0 flex min-w-0'
                     : 'flex-1 flex min-w-0 min-h-0'
                 }
@@ -1006,6 +1032,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                   selectedClip={selectedClip}
                   visualClips={colorableClips}
                   technicalStats={liveColorStats}
+                  motionTracks={project.motionTracks ?? []}
                   onSelectClip={(clipId) => {
                     setSelectedClipId(clipId);
                     setSelectedTrackId(null);
@@ -1013,6 +1040,119 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                   onUpdateClip={(clipId, patch, label) => {
                     const next = updateClipInProject(projectRef.current, clipId, patch);
                     commitChange(next, label);
+                  }}
+                />
+              )}
+              {centerTab === 'tracking' && workMode !== 'simple' && (
+                <TrackingStudioPanel
+                  projectId={project.id}
+                  playheadSec={playheadSec}
+                  selectedClip={selectedClip}
+                  visualClips={colorableClips}
+                  motionTracks={project.motionTracks ?? []}
+                  onSelectClip={(clipId) => {
+                    setSelectedClipId(clipId);
+                    setSelectedTrackId(null);
+                  }}
+                  onUpdateClip={(clipId, patch, label) => {
+                    const next = updateClipInProject(projectRef.current, clipId, patch);
+                    commitChange(next, label);
+                  }}
+                  onUpsertMotionTrack={(track: MotionTrack, label?: string) => {
+                    const next = upsertMotionTrackInProject(projectRef.current, track);
+                    commitChange(next, label ?? `Guardar track "${track.name}"`);
+                  }}
+                  onDeleteMotionTrack={(trackId: string) => {
+                    const next = deleteMotionTrackFromProject(projectRef.current, trackId);
+                    commitChange(next, 'Eliminar Motion Track');
+                  }}
+                  onUpsertManualAnchor={(trackId, timeSec, x, y) => {
+                    const next = upsertMotionTrackAnchorInProject(projectRef.current, trackId, {
+                      timeSec,
+                      x,
+                      y,
+                      scale: 1,
+                      rotationDeg: 0,
+                    });
+                    commitChange(next, `Ancla manual de track (${timeSec.toFixed(2)}s)`);
+                  }}
+                  onRepairDegradedSegments={(trackId) => {
+                    const next = repairMotionTrackSegmentInProject(projectRef.current, trackId);
+                    commitChange(next, 'Reparar tramos degradados de track');
+                    setInfoBanner('Tramos degradados reparados mediante interpolación verificada.');
+                  }}
+                  onUpsertClipMaskKeyframe={(clipId, timeSec) => {
+                    const clip = projectRef.current.clips.find((c) => c.id === clipId);
+                    const next =
+                      clip?.kind === 'adjustment'
+                        ? upsertAdjustmentMaskKeyframeInProject(projectRef.current, clipId, timeSec)
+                        : upsertClipMaskKeyframeInProject(projectRef.current, clipId, timeSec);
+                    commitChange(next, `Keyframe de máscara en ${timeSec.toFixed(2)}s`);
+                  }}
+                  onRemoveClipMaskKeyframe={(clipId, keyframeId) => {
+                    const clip = projectRef.current.clips.find((c) => c.id === clipId);
+                    const next =
+                      clip?.kind === 'adjustment'
+                        ? removeAdjustmentMaskKeyframeInProject(
+                            projectRef.current,
+                            clipId,
+                            keyframeId
+                          )
+                        : removeClipMaskKeyframeInProject(projectRef.current, clipId, keyframeId);
+                    commitChange(next, 'Eliminar keyframe de máscara');
+                  }}
+                  onSeek={(sec) => {
+                    setIsPlaying(false);
+                    setPlayheadSec(Math.max(0, sec));
+                  }}
+                  onError={setErrorBanner}
+                  onInfo={setInfoBanner}
+                />
+              )}
+              {centerTab === 'mograph' && workMode !== 'simple' && (
+                <MotionGraphicsStudioPanel
+                  project={project}
+                  selectedClip={selectedClip}
+                  playheadSec={playheadSec}
+                  onSeek={(sec) => {
+                    setIsPlaying(false);
+                    setPlayheadSec(Math.max(0, sec));
+                  }}
+                  onSelectClip={(clipId) => {
+                    setSelectedClipId(clipId);
+                    setSelectedTrackId(null);
+                  }}
+                  onAddShapeClip={handleAddShapeClip}
+                  onUpdateShapeLayer={(clipId, updater, label) => {
+                    const next = updateShapeLayerInProject(projectRef.current, clipId, updater);
+                    commitChange(next, label);
+                  }}
+                  onUpsertBezierKeyframe={(clipId, params) => {
+                    const next = upsertBezierKeyframeInProject(projectRef.current, clipId, params);
+                    commitChange(next, `Keyframe Bézier ${params.property}`);
+                  }}
+                  onUpdateClipKeyframes={(clipId, keyframes, label) => {
+                    const next = updateClipInProject(projectRef.current, clipId, { keyframes });
+                    commitChange(next, label);
+                  }}
+                  onRemoveKeyframe={handleRemoveKeyframe}
+                  onAddClipEffect={handleAddClipEffect}
+                  onUpdateClipEffectParams={(clipId, effectId, params) => {
+                    const next = updateClipEffect(projectRef.current, clipId, effectId, { params });
+                    commitChange(next, 'Ajustar parámetros de partículas');
+                  }}
+                  onUpdateScene3D={(patch, label) => {
+                    const next: NarrativeProject = {
+                      ...projectRef.current,
+                      scene3d: {
+                        ...(projectRef.current.scene3d ?? defaultScene3DState()),
+                        ...patch,
+                      },
+                    };
+                    commitChange(next, label);
+                  }}
+                  onUpdateNodeGraph={(graph, label) => {
+                    commitChange({ ...projectRef.current, nodeGraph: graph }, label);
                   }}
                 />
               )}
@@ -1025,6 +1165,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
           workMode={workMode}
           allTracks={project.tracks}
           allClips={project.clips}
+          motionTracks={project.motionTracks ?? []}
           customAdjustmentPresets={project.customAdjustmentPresets ?? []}
           playheadSec={playheadSec}
           selectedClip={selectedClip}
@@ -1136,6 +1277,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
         }}
         onAddTrack={handleAddTrack}
         onAddAdjustmentClip={handleAddAdjustmentClip}
+        onAddShapeClip={() => handleAddShapeClip('rect')}
         onDuplicateTrack={handleDuplicateTrack}
         onMoveTrack={(trackId, delta) => {
           const next = moveTrackByStep(projectRef.current, trackId, delta);

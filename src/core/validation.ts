@@ -39,11 +39,18 @@ export const ALL_ALLOWED_EXTENSIONS = new Set([
 
 const VALID_MEDIA_KINDS = new Set<MediaKind>(['video', 'audio', 'image']);
 const VALID_TRACK_TYPES = new Set<TrackType>(['video', 'audio', 'text', 'adjustment', 'markers']);
-const VALID_CLIP_KINDS = new Set<ClipKind>(['video', 'audio', 'image', 'text', 'adjustment']);
+const VALID_CLIP_KINDS = new Set<ClipKind>(['video', 'audio', 'image', 'text', 'adjustment', 'shape']);
 const VALID_ASPECT_RATIOS = new Set(['16:9', '9:16', '1:1']);
 const VALID_KEYFRAME_PROPS = new Set(['opacity', 'scale', 'x', 'y', 'rotationDeg', 'volume', 'pan']);
 const VALID_PARAMETRIC_EQ_TYPES = new Set(['peaking', 'lowshelf', 'highshelf']);
 const VALID_EASINGS = new Set(['linear', 'ease-in', 'ease-out', 'ease-in-out']);
+const VALID_INTERP_MODES = new Set(['linear', 'hold', 'bezier']);
+const VALID_TANGENT_MODES = new Set(['smooth', 'broken', 'auto']);
+const VALID_SHAPE_KINDS = new Set(['path', 'rect', 'ellipse', 'polystar', 'group']);
+const VALID_MERGE_MODES = new Set(['add', 'subtract', 'intersect', 'exclude']);
+const VALID_FILL_RULES = new Set(['nonzero', 'evenodd']);
+const VALID_LINE_CAPS = new Set(['butt', 'round', 'square']);
+const VALID_LINE_JOINS = new Set(['miter', 'round', 'bevel']);
 const VALID_PROXY_RES = new Set(['360p', '540p', '720p']);
 const VALID_PROXY_QUALITY = new Set(['fast', 'balanced']);
 const VALID_PROXY_STATUS = new Set(['none', 'ready', 'invalid']);
@@ -301,6 +308,13 @@ function validateProColorGradingObject(raw: unknown, clipId: string): string | n
   ) {
     return `proGrading.powerWindow inválido en clip ${clipId}.`;
   }
+  if (raw.powerWindow.trackLink !== undefined) {
+    const pwLinkErr = validateTrackParentingLinkRecord(
+      raw.powerWindow.trackLink,
+      `proGrading.powerWindow en clip ${clipId}`
+    );
+    if (pwLinkErr) return pwLinkErr;
+  }
   // Color Space Transform
   if (
     !isPlainObject(raw.colorSpace) ||
@@ -310,6 +324,210 @@ function validateProColorGradingObject(raw: unknown, clipId: string): string | n
     !VALID_TONE_MAP_MODES.has(String(raw.colorSpace.toneMapMode))
   ) {
     return `proGrading.colorSpace inválido en clip ${clipId}.`;
+  }
+  return null;
+}
+
+const VALID_TRACK_MODES = new Set(['point', 'planar']);
+const VALID_TRACK_STATUSES = new Set(['ok', 'degraded', 'lost']);
+const VALID_TRACK_FAILURE_REASONS = new Set([
+  'none',
+  'low_confidence',
+  'high_reprojection_error',
+  'insufficient_inliers',
+  'out_of_bounds',
+  'low_texture',
+]);
+
+function validateTrackParentingLinkRecord(raw: unknown, contextLabel: string): string | null {
+  if (!isPlainObject(raw)) {
+    return `trackLink malformado en ${contextLabel}.`;
+  }
+  if (
+    !isValidEntityId(raw.trackId) ||
+    typeof raw.enabled !== 'boolean' ||
+    typeof raw.applyPosition !== 'boolean' ||
+    typeof raw.applyScale !== 'boolean' ||
+    typeof raw.applyRotation !== 'boolean' ||
+    (raw.applyPerspective !== undefined && typeof raw.applyPerspective !== 'boolean') ||
+    (raw.offsetX !== undefined && !isFiniteInRange(raw.offsetX, -4, 4)) ||
+    (raw.offsetY !== undefined && !isFiniteInRange(raw.offsetY, -4, 4)) ||
+    (raw.offsetRotationDeg !== undefined && !isFiniteInRange(raw.offsetRotationDeg, -3600, 3600)) ||
+    (raw.scaleMultiplier !== undefined && !isFiniteInRange(raw.scaleMultiplier, 0.05, 10))
+  ) {
+    return `trackLink con parámetros inválidos en ${contextLabel}.`;
+  }
+  return null;
+}
+
+function validateLayerMaskRecord(raw: unknown, contextLabel: string): string | null {
+  if (!isPlainObject(raw)) {
+    return `Máscara inválida en ${contextLabel}.`;
+  }
+  if (
+    typeof raw.enabled !== 'boolean' ||
+    typeof raw.invert !== 'boolean' ||
+    typeof raw.shape !== 'string' ||
+    !VALID_MASK_SHAPES.has(raw.shape) ||
+    !isFiniteInRange(raw.x, 0, 1) ||
+    !isFiniteInRange(raw.y, 0, 1) ||
+    !isFiniteInRange(raw.width, 0.05, 1) ||
+    !isFiniteInRange(raw.height, 0.05, 1) ||
+    (raw.rotationDeg !== undefined && !isFiniteInRange(raw.rotationDeg, -3600, 3600)) ||
+    !isFiniteInRange(raw.feather, 0, 0.4)
+  ) {
+    return `Parámetros de máscara inválidos en ${contextLabel}.`;
+  }
+  if (raw.points !== undefined) {
+    if (!Array.isArray(raw.points) || raw.points.length < 3 || raw.points.length > 128) {
+      return `Puntos Bézier de máscara inválidos en ${contextLabel} (mínimo 3 puntos).`;
+    }
+    for (const pt of raw.points) {
+      if (
+        !isPlainObject(pt) ||
+        !isFiniteInRange(pt.x, 0, 1) ||
+        !isFiniteInRange(pt.y, 0, 1) ||
+        (pt.handleInX !== undefined && !isFiniteInRange(pt.handleInX, -0.5, 1.5)) ||
+        (pt.handleInY !== undefined && !isFiniteInRange(pt.handleInY, -0.5, 1.5)) ||
+        (pt.handleOutX !== undefined && !isFiniteInRange(pt.handleOutX, -0.5, 1.5)) ||
+        (pt.handleOutY !== undefined && !isFiniteInRange(pt.handleOutY, -0.5, 1.5))
+      ) {
+        return `Punto Bézier malformado en máscara de ${contextLabel}.`;
+      }
+    }
+  }
+  if (raw.keyframes !== undefined) {
+    if (!Array.isArray(raw.keyframes)) {
+      return `Keyframes de máscara inválidos en ${contextLabel}.`;
+    }
+    for (const mkf of raw.keyframes) {
+      if (
+        !isPlainObject(mkf) ||
+        !isValidEntityId(mkf.id) ||
+        !isFiniteInRange(mkf.timeSec, 0, 86400) ||
+        !isFiniteInRange(mkf.x, 0, 1) ||
+        !isFiniteInRange(mkf.y, 0, 1) ||
+        !isFiniteInRange(mkf.width, 0.05, 1) ||
+        !isFiniteInRange(mkf.height, 0.05, 1) ||
+        (mkf.rotationDeg !== undefined && !isFiniteInRange(mkf.rotationDeg, -3600, 3600)) ||
+        !isFiniteInRange(mkf.feather, 0, 0.4) ||
+        typeof mkf.easing !== 'string' ||
+        !VALID_EASINGS.has(mkf.easing)
+      ) {
+        return `Keyframe de máscara inválido en ${contextLabel}.`;
+      }
+      if (mkf.points !== undefined) {
+        if (!Array.isArray(mkf.points) || mkf.points.length < 3 || mkf.points.length > 128) {
+          return `Puntos Bézier de keyframe de máscara inválidos en ${contextLabel}.`;
+        }
+        for (const pt of mkf.points) {
+          if (
+            !isPlainObject(pt) ||
+            !isFiniteInRange(pt.x, 0, 1) ||
+            !isFiniteInRange(pt.y, 0, 1) ||
+            (pt.handleInX !== undefined && !isFiniteInRange(pt.handleInX, -0.5, 1.5)) ||
+            (pt.handleInY !== undefined && !isFiniteInRange(pt.handleInY, -0.5, 1.5)) ||
+            (pt.handleOutX !== undefined && !isFiniteInRange(pt.handleOutX, -0.5, 1.5)) ||
+            (pt.handleOutY !== undefined && !isFiniteInRange(pt.handleOutY, -0.5, 1.5))
+          ) {
+            return `Punto Bézier malformado en keyframe de máscara de ${contextLabel}.`;
+          }
+        }
+      }
+    }
+  }
+  if (raw.trackLink !== undefined) {
+    const linkErr = validateTrackParentingLinkRecord(raw.trackLink, `máscara de ${contextLabel}`);
+    if (linkErr) return linkErr;
+  }
+  return null;
+}
+
+function validateMotionTracksArray(raw: unknown): string | null {
+  if (!Array.isArray(raw)) {
+    return 'motionTracks debe ser un arreglo.';
+  }
+  const seenIds = new Set<string>();
+  for (const item of raw) {
+    if (!isPlainObject(item)) {
+      return 'MotionTrack malformado.';
+    }
+    if (
+      !isValidEntityId(item.id) ||
+      typeof item.name !== 'string' ||
+      item.name.trim().length === 0 ||
+      item.name.length > 120 ||
+      !isValidEntityId(item.sourceClipId) ||
+      !VALID_TRACK_MODES.has(String(item.mode)) ||
+      !isFiniteInRange(item.referenceTimeSec, 0, 86400) ||
+      !isFiniteInRange(item.searchRadiusNorm, 0.01, 0.5) ||
+      !isPlainObject(item.referenceBox) ||
+      !isFiniteInRange(item.referenceBox.x, 0, 1) ||
+      !isFiniteInRange(item.referenceBox.y, 0, 1) ||
+      !isFiniteInRange(item.referenceBox.width, 0.01, 1) ||
+      !isFiniteInRange(item.referenceBox.height, 0.01, 1) ||
+      !Array.isArray(item.keyframes) ||
+      item.keyframes.length === 0 ||
+      item.keyframes.length > 3600
+    ) {
+      return `MotionTrack inválido (${String(item.id ?? 'sin id')}).`;
+    }
+    if (seenIds.has(item.id)) {
+      return `ID de MotionTrack duplicado: ${item.id}`;
+    }
+    seenIds.add(item.id);
+
+    if (item.referenceQuad !== undefined) {
+      if (
+        !Array.isArray(item.referenceQuad) ||
+        item.referenceQuad.length !== 4 ||
+        !item.referenceQuad.every(
+          (p) => isPlainObject(p) && isFiniteInRange(p.x, -1, 2) && isFiniteInRange(p.y, -1, 2)
+        )
+      ) {
+        return `referenceQuad inválido en MotionTrack ${item.id}.`;
+      }
+    }
+
+    for (const kf of item.keyframes) {
+      if (
+        !isPlainObject(kf) ||
+        !isFiniteInRange(kf.timeSec, 0, 86400) ||
+        !isFiniteInRange(kf.x, -1, 2) ||
+        !isFiniteInRange(kf.y, -1, 2) ||
+        !isFiniteInRange(kf.scale, 0.05, 10) ||
+        !isFiniteInRange(kf.rotationDeg, -3600, 3600) ||
+        !isFiniteInRange(kf.confidence, 0, 1) ||
+        !isFiniteInRange(kf.reprojectionErrorPx, 0, 10000) ||
+        (kf.inlierRatio !== undefined && !isFiniteInRange(kf.inlierRatio, 0, 1)) ||
+        (kf.isManualAnchor !== undefined && typeof kf.isManualAnchor !== 'boolean') ||
+        !VALID_TRACK_STATUSES.has(String(kf.status)) ||
+        (kf.failureReason !== undefined &&
+          !VALID_TRACK_FAILURE_REASONS.has(String(kf.failureReason)))
+      ) {
+        return `Keyframe de MotionTrack inválido en ${item.id}.`;
+      }
+      if (kf.quad !== undefined) {
+        if (
+          !Array.isArray(kf.quad) ||
+          kf.quad.length !== 4 ||
+          !kf.quad.every(
+            (p) => isPlainObject(p) && isFiniteInRange(p.x, -2, 3) && isFiniteInRange(p.y, -2, 3)
+          )
+        ) {
+          return `Quad de keyframe inválido en MotionTrack ${item.id}.`;
+        }
+      }
+      if (kf.homography !== undefined) {
+        if (
+          !Array.isArray(kf.homography) ||
+          kf.homography.length !== 9 ||
+          !kf.homography.every((n) => typeof n === 'number' && Number.isFinite(n))
+        ) {
+          return `Matriz homography inválida en MotionTrack ${item.id}.`;
+        }
+      }
+    }
   }
   return null;
 }
@@ -358,6 +576,16 @@ function validateScene3DObject(
     }
   }
 
+  if (raw.transparentBackground !== undefined && typeof raw.transparentBackground !== 'boolean') {
+    return { ok: false, error: 'transparentBackground inválido en scene3d.' };
+  }
+  if (
+    raw.animRotationSpeedRadPerSec !== undefined &&
+    !isFiniteInRange(raw.animRotationSpeedRadPerSec, -50, 50)
+  ) {
+    return { ok: false, error: 'animRotationSpeedRadPerSec fuera de rango en scene3d.' };
+  }
+
   return {
     ok: true,
     scene3d: {
@@ -373,8 +601,211 @@ function validateScene3DObject(
       reliefDepth: raw.reliefDepth,
       sourceImageMediaId:
         typeof raw.sourceImageMediaId === 'string' ? raw.sourceImageMediaId : undefined,
+      ...(typeof raw.transparentBackground === 'boolean'
+        ? { transparentBackground: raw.transparentBackground }
+        : {}),
+      ...(typeof raw.animRotationSpeedRadPerSec === 'number'
+        ? { animRotationSpeedRadPerSec: raw.animRotationSpeedRadPerSec }
+        : {}),
     },
   };
+}
+
+function validateKeyframeBezierExtras(kf: Record<string, unknown>, contextLabel: string): string | null {
+  if (kf.interpolationIn !== undefined && !VALID_INTERP_MODES.has(String(kf.interpolationIn))) {
+    return `interpolationIn inválido en ${contextLabel}.`;
+  }
+  if (kf.interpolationOut !== undefined && !VALID_INTERP_MODES.has(String(kf.interpolationOut))) {
+    return `interpolationOut inválido en ${contextLabel}.`;
+  }
+  if (kf.tangents !== undefined) {
+    if (!isPlainObject(kf.tangents)) {
+      return `tangents malformado en ${contextLabel}.`;
+    }
+    const tg = kf.tangents;
+    if (
+      !isFiniteInRange(tg.inX, 0, 1) ||
+      !isFiniteInRange(tg.inY, -5, 6) ||
+      !isFiniteInRange(tg.outX, 0, 1) ||
+      !isFiniteInRange(tg.outY, -5, 6) ||
+      (tg.tangentMode !== undefined && !VALID_TANGENT_MODES.has(String(tg.tangentMode)))
+    ) {
+      return `Tangentes Bézier fuera de rango en ${contextLabel}.`;
+    }
+  }
+  return null;
+}
+
+function validateShapeItemRecord(raw: unknown, contextLabel: string, depth = 0): string | null {
+  if (depth > 8) return `Profundidad excesiva de grupos vectoriales en ${contextLabel}.`;
+  if (!isPlainObject(raw)) return `Forma vectorial malformada en ${contextLabel}.`;
+  if (
+    !isValidEntityId(raw.id) ||
+    typeof raw.name !== 'string' ||
+    raw.name.length > 120 ||
+    typeof raw.kind !== 'string' ||
+    !VALID_SHAPE_KINDS.has(raw.kind) ||
+    typeof raw.enabled !== 'boolean'
+  ) {
+    return `Metadatos de forma inválidos en ${contextLabel}.`;
+  }
+  if (!isPlainObject(raw.transform)) {
+    return `Transformación faltante en forma ${raw.id} de ${contextLabel}.`;
+  }
+  const tf = raw.transform;
+  if (
+    !isFiniteInRange(tf.anchorX, -5, 5) ||
+    !isFiniteInRange(tf.anchorY, -5, 5) ||
+    !isFiniteInRange(tf.positionX, -5, 5) ||
+    !isFiniteInRange(tf.positionY, -5, 5) ||
+    !isFiniteInRange(tf.scaleX, -20, 20) ||
+    !isFiniteInRange(tf.scaleY, -20, 20) ||
+    !isFiniteInRange(tf.rotationDeg, -3600, 3600) ||
+    !isFiniteInRange(tf.opacity, 0, 1)
+  ) {
+    return `Transformación inválida en forma ${raw.id} de ${contextLabel}.`;
+  }
+  if (!isPlainObject(raw.fill) || typeof raw.fill.enabled !== 'boolean') {
+    return `Fill inválido en forma ${raw.id} de ${contextLabel}.`;
+  }
+  if (
+    (raw.fill.type !== 'solid' && raw.fill.type !== 'gradient') ||
+    typeof raw.fill.color !== 'string' ||
+    !HEX_COLOR_RE.test(raw.fill.color) ||
+    !isFiniteInRange(raw.fill.opacity, 0, 1) ||
+    !VALID_FILL_RULES.has(String(raw.fill.fillRule))
+  ) {
+    return `Propiedades de fill inválidas en forma ${raw.id} de ${contextLabel}.`;
+  }
+  if (!isPlainObject(raw.stroke) || typeof raw.stroke.enabled !== 'boolean') {
+    return `Stroke inválido en forma ${raw.id} de ${contextLabel}.`;
+  }
+  if (
+    typeof raw.stroke.color !== 'string' ||
+    !HEX_COLOR_RE.test(raw.stroke.color) ||
+    !isFiniteInRange(raw.stroke.width, 0, 400) ||
+    !isFiniteInRange(raw.stroke.opacity, 0, 1) ||
+    !VALID_LINE_CAPS.has(String(raw.stroke.lineCap)) ||
+    !VALID_LINE_JOINS.has(String(raw.stroke.lineJoin)) ||
+    !isFiniteInRange(raw.stroke.miterLimit, 1, 50)
+  ) {
+    return `Propiedades de stroke inválidas en forma ${raw.id} de ${contextLabel}.`;
+  }
+  if (raw.stroke.dashes !== undefined) {
+    if (
+      !Array.isArray(raw.stroke.dashes) ||
+      raw.stroke.dashes.length > 16 ||
+      !raw.stroke.dashes.every((d) => isFiniteInRange(d, 0.5, 500))
+    ) {
+      return `Patrón de guiones (dashes) inválido en forma ${raw.id}.`;
+    }
+  }
+  if (!Array.isArray(raw.modifiers) || raw.modifiers.length > 16) {
+    return `Modificadores inválidos en forma ${raw.id} de ${contextLabel}.`;
+  }
+  for (const mod of raw.modifiers) {
+    if (!isPlainObject(mod) || typeof mod.enabled !== 'boolean' || typeof mod.type !== 'string') {
+      return `Modificador malformado en forma ${raw.id}.`;
+    }
+    if (mod.type === 'trimPaths') {
+      if (
+        !isFiniteInRange(mod.start, 0, 1) ||
+        !isFiniteInRange(mod.end, 0, 1) ||
+        !isFiniteInRange(mod.offset, -100, 100)
+      ) {
+        return `trimPaths fuera de rango en forma ${raw.id}.`;
+      }
+      if (mod.keyframes !== undefined) {
+        if (!Array.isArray(mod.keyframes) || mod.keyframes.length > 256) {
+          return `trimPaths.keyframes inválido en forma ${raw.id}.`;
+        }
+        for (const tkf of mod.keyframes) {
+          if (
+            !isPlainObject(tkf) ||
+            !isFiniteInRange(tkf.timeSec, 0, 86400) ||
+            !isFiniteInRange(tkf.start, 0, 1) ||
+            !isFiniteInRange(tkf.end, 0, 1) ||
+            !isFiniteInRange(tkf.offset, -100, 100)
+          ) {
+            return `Keyframe trimPaths inválido en forma ${raw.id}.`;
+          }
+          const bezErr = validateKeyframeBezierExtras(tkf, `trimPaths de ${raw.id}`);
+          if (bezErr) return bezErr;
+        }
+      }
+    } else if (mod.type === 'roundCorners') {
+      if (!isFiniteInRange(mod.radius, 0, 0.5)) {
+        return `roundCorners.radius fuera de rango en forma ${raw.id}.`;
+      }
+    } else if (mod.type === 'repeater') {
+      if (
+        !isFiniteInRange(mod.copies, 1, 64) ||
+        !isFiniteInRange(mod.offsetX, -5, 5) ||
+        !isFiniteInRange(mod.offsetY, -5, 5) ||
+        !isFiniteInRange(mod.scaleX, 0.05, 10) ||
+        !isFiniteInRange(mod.scaleY, 0.05, 10) ||
+        !isFiniteInRange(mod.rotationDeg, -3600, 3600) ||
+        !isFiniteInRange(mod.startOpacity, 0, 1) ||
+        !isFiniteInRange(mod.endOpacity, 0, 1)
+      ) {
+        return `repeater fuera de rango en forma ${raw.id}.`;
+      }
+    } else if (mod.type === 'mergePaths') {
+      if (!VALID_MERGE_MODES.has(String(mod.mode))) {
+        return `mergePaths.mode inválido en forma ${raw.id}.`;
+      }
+    } else {
+      return `Tipo de modificador desconocido en forma ${raw.id}: ${mod.type}`;
+    }
+  }
+  if (raw.kind === 'path' && raw.path !== undefined) {
+    if (
+      !isPlainObject(raw.path) ||
+      typeof raw.path.closed !== 'boolean' ||
+      !Array.isArray(raw.path.vertices) ||
+      raw.path.vertices.length < 2 ||
+      raw.path.vertices.length > 256
+    ) {
+      return `Path inválido en forma ${raw.id}.`;
+    }
+    for (const v of raw.path.vertices) {
+      if (
+        !isPlainObject(v) ||
+        !isFiniteInRange(v.x, -10, 10) ||
+        !isFiniteInRange(v.y, -10, 10) ||
+        !isFiniteInRange(v.inTangentX, -10, 10) ||
+        !isFiniteInRange(v.inTangentY, -10, 10) ||
+        !isFiniteInRange(v.outTangentX, -10, 10) ||
+        !isFiniteInRange(v.outTangentY, -10, 10)
+      ) {
+        return `Vértice Bézier inválido en forma ${raw.id}.`;
+      }
+    }
+  }
+  if (raw.kind === 'group' && raw.children !== undefined) {
+    if (!Array.isArray(raw.children) || raw.children.length > 32) {
+      return `Hijos de grupo inválidos en forma ${raw.id}.`;
+    }
+    for (const child of raw.children) {
+      const childErr = validateShapeItemRecord(child, contextLabel, depth + 1);
+      if (childErr) return childErr;
+    }
+  }
+  return null;
+}
+
+function validateShapeLayerConfigRecord(raw: unknown, contextLabel: string): string | null {
+  if (!isPlainObject(raw) || !Array.isArray(raw.shapes) || raw.shapes.length > 64) {
+    return `shapeLayer malformado en ${contextLabel}.`;
+  }
+  if (raw.blendMode !== undefined && !VALID_BLEND_MODES.has(String(raw.blendMode))) {
+    return `shapeLayer.blendMode inválido en ${contextLabel}.`;
+  }
+  for (const item of raw.shapes) {
+    const err = validateShapeItemRecord(item, contextLabel, 0);
+    if (err) return err;
+  }
+  return null;
 }
 
 function validateNodeGraphObject(
@@ -469,6 +900,10 @@ function validateNodeGraphObject(
           !VALID_EASINGS.has(kf.easing)
         ) {
           return { ok: false, error: `Keyframe inválido (${kf.paramKey}) en nodo ${item.id}.` };
+        }
+        const bezNodeErr = validateKeyframeBezierExtras(kf, `keyframe ${kf.paramKey} en nodo ${item.id}`);
+        if (bezNodeErr) {
+          return { ok: false, error: bezNodeErr };
         }
         parsedKfs.push({
           ...(kf as unknown as NonNullable<CompositorNode['keyframes']>[number]),
@@ -1048,7 +1483,7 @@ export function validateNarrativeProject(input: unknown): ValidationResult {
       return { ok: false, code: 'INVALID_SCHEMA', error: `Tipo de clip inválido en ${c.id}.` };
     }
 
-    if (c.kind !== 'text' && c.kind !== 'adjustment') {
+    if (c.kind !== 'text' && c.kind !== 'adjustment' && c.kind !== 'shape') {
       if (!isValidEntityId(c.mediaId) || !mediaIds.has(c.mediaId)) {
         return {
           ok: false,
@@ -1158,6 +1593,13 @@ export function validateNarrativeProject(input: unknown): ValidationResult {
           code: 'INVALID_SCHEMA',
           error: `Preset cinético inválido en clip ${c.id}.`,
         };
+      }
+    }
+
+    if (c.shapeLayer !== undefined) {
+      const shpErr = validateShapeLayerConfigRecord(c.shapeLayer, `clip ${c.id}`);
+      if (shpErr) {
+        return { ok: false, code: 'INVALID_SCHEMA', error: shpErr };
       }
     }
 
@@ -1333,99 +1775,9 @@ export function validateNarrativeProject(input: unknown): ValidationResult {
         return { ok: false, code: 'INVALID_SCHEMA', error: `groupName inválido en capa de ajuste ${c.id}.` };
       }
       if (adj.mask !== undefined) {
-        if (!isPlainObject(adj.mask)) {
-          return { ok: false, code: 'INVALID_SCHEMA', error: `Máscara inválida en capa de ajuste ${c.id}.` };
-        }
-        const msk = adj.mask;
-        if (
-          typeof msk.enabled !== 'boolean' ||
-          typeof msk.invert !== 'boolean' ||
-          typeof msk.shape !== 'string' ||
-          !VALID_MASK_SHAPES.has(msk.shape) ||
-          !isFiniteInRange(msk.x, 0, 1) ||
-          !isFiniteInRange(msk.y, 0, 1) ||
-          !isFiniteInRange(msk.width, 0.05, 1) ||
-          !isFiniteInRange(msk.height, 0.05, 1) ||
-          !isFiniteInRange(msk.feather, 0, 0.4)
-        ) {
-          return { ok: false, code: 'INVALID_SCHEMA', error: `Parámetros de máscara inválidos en ${c.id}.` };
-        }
-        if (msk.points !== undefined) {
-          if (!Array.isArray(msk.points) || msk.points.length < 3 || msk.points.length > 128) {
-            return {
-              ok: false,
-              code: 'INVALID_SCHEMA',
-              error: `Puntos Bézier de máscara inválidos en ${c.id} (mínimo 3 puntos).`,
-            };
-          }
-          for (const pt of msk.points) {
-            if (
-              !isPlainObject(pt) ||
-              !isFiniteInRange(pt.x, 0, 1) ||
-              !isFiniteInRange(pt.y, 0, 1) ||
-              (pt.handleInX !== undefined && !isFiniteInRange(pt.handleInX, -0.5, 1.5)) ||
-              (pt.handleInY !== undefined && !isFiniteInRange(pt.handleInY, -0.5, 1.5)) ||
-              (pt.handleOutX !== undefined && !isFiniteInRange(pt.handleOutX, -0.5, 1.5)) ||
-              (pt.handleOutY !== undefined && !isFiniteInRange(pt.handleOutY, -0.5, 1.5))
-            ) {
-              return {
-                ok: false,
-                code: 'INVALID_SCHEMA',
-                error: `Punto Bézier malformado en máscara de ${c.id}.`,
-              };
-            }
-          }
-        }
-        if (msk.keyframes !== undefined) {
-          if (!Array.isArray(msk.keyframes)) {
-            return { ok: false, code: 'INVALID_SCHEMA', error: `Keyframes de máscara inválidos en ${c.id}.` };
-          }
-          for (const mkf of msk.keyframes) {
-            if (
-              !isPlainObject(mkf) ||
-              !isValidEntityId(mkf.id) ||
-              !isFiniteInRange(mkf.timeSec, 0, 86400) ||
-              !isFiniteInRange(mkf.x, 0, 1) ||
-              !isFiniteInRange(mkf.y, 0, 1) ||
-              !isFiniteInRange(mkf.width, 0.05, 1) ||
-              !isFiniteInRange(mkf.height, 0.05, 1) ||
-              !isFiniteInRange(mkf.feather, 0, 0.4) ||
-              typeof mkf.easing !== 'string' ||
-              !VALID_EASINGS.has(mkf.easing)
-            ) {
-              return {
-                ok: false,
-                code: 'INVALID_SCHEMA',
-                error: `Keyframe de máscara inválido en ${c.id}.`,
-              };
-            }
-            if (mkf.points !== undefined) {
-              if (!Array.isArray(mkf.points) || mkf.points.length < 3 || mkf.points.length > 128) {
-                return {
-                  ok: false,
-                  code: 'INVALID_SCHEMA',
-                  error: `Puntos Bézier de keyframe de máscara inválidos en ${c.id}.`,
-                };
-              }
-              for (const pt of mkf.points) {
-                if (
-                  !isPlainObject(pt) ||
-                  !isFiniteInRange(pt.x, 0, 1) ||
-                  !isFiniteInRange(pt.y, 0, 1) ||
-                  (pt.handleInX !== undefined && !isFiniteInRange(pt.handleInX, -0.5, 1.5)) ||
-                  (pt.handleInY !== undefined && !isFiniteInRange(pt.handleInY, -0.5, 1.5)) ||
-                  (pt.handleOutX !== undefined && !isFiniteInRange(pt.handleOutX, -0.5, 1.5)) ||
-                  (pt.handleOutY !== undefined && !isFiniteInRange(pt.handleOutY, -0.5, 1.5))
-                ) {
-                  return {
-                    ok: false,
-                    code: 'INVALID_SCHEMA',
-                    error: `Punto Bézier malformado en keyframe de máscara de ${c.id}.`,
-                  };
-                }
-              }
-            }
-          }
+        const adjMaskErr = validateLayerMaskRecord(adj.mask, `capa de ajuste ${c.id}`);
+        if (adjMaskErr) {
+          return { ok: false, code: 'INVALID_SCHEMA', error: adjMaskErr };
         }
       }
       if (adj.nodeGraph !== undefined) {
@@ -1433,6 +1785,22 @@ export function validateNarrativeProject(input: unknown): ValidationResult {
         if (!adjNgRes.ok) {
           return { ok: false, code: 'INVALID_SCHEMA', error: `Grafo nodal de capa ${c.id}: ${adjNgRes.error}` };
         }
+      }
+    }
+
+    if (c.mask !== undefined) {
+      const clipMaskErr = validateLayerMaskRecord(c.mask, `clip ${c.id}`);
+      if (clipMaskErr) {
+        return { ok: false, code: 'INVALID_SCHEMA', error: clipMaskErr };
+      }
+    }
+    if (c.transformTrackLink !== undefined) {
+      const tfLinkErr = validateTrackParentingLinkRecord(
+        c.transformTrackLink,
+        `transformación de clip ${c.id}`
+      );
+      if (tfLinkErr) {
+        return { ok: false, code: 'INVALID_SCHEMA', error: tfLinkErr };
       }
     }
 
@@ -1498,6 +1866,10 @@ export function validateNarrativeProject(input: unknown): ValidationResult {
         !VALID_EASINGS.has(String(k.easing))
       ) {
         return { ok: false, code: 'INVALID_SCHEMA', error: `Keyframe inválido en clip ${c.id}.` };
+      }
+      const bezClipErr = validateKeyframeBezierExtras(k, `keyframe ${k.id} en clip ${c.id}`);
+      if (bezClipErr) {
+        return { ok: false, code: 'INVALID_SCHEMA', error: bezClipErr };
       }
     }
 
@@ -1692,6 +2064,13 @@ export function validateNarrativeProject(input: unknown): ValidationResult {
           error: `La pista ${tr.id} referencia un bus de audio inexistente: ${tr.busId}`,
         };
       }
+    }
+  }
+
+  if (obj.motionTracks !== undefined) {
+    const mtErr = validateMotionTracksArray(obj.motionTracks);
+    if (mtErr) {
+      return { ok: false, code: 'INVALID_SCHEMA', error: mtErr };
     }
   }
 

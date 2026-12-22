@@ -17,10 +17,19 @@ import {
   type EvaluatedParityColor,
 } from '../../../core/editing/evaluation';
 import {
-  evaluateLayerMaskAtTime,
-  hasAnimatedMaskKeyframes,
+  evaluateAndCoupleLayerMask,
+  isMaskDynamic,
   rasterizeLayerMaskAlpha,
 } from '../../../core/editing/maskEngine';
+import {
+  isShapeLayerAnimated,
+  renderShapeLayerFrame,
+} from '../../../core/mograph';
+import {
+  buildTrackCoupledTransformFfmpegExprs,
+  findMotionTrackById,
+  resolveTrackedPowerWindow,
+} from '../../../core/tracking';
 
 type EvaluatedClipParityState = ReturnType<typeof evaluateClipParityState>;
 import {
@@ -39,9 +48,11 @@ import type {
   LayerMaskConfig,
   Lut3DConfig,
   MediaAsset,
+  MotionTrack,
   NodeGraph,
   NodeParamKeyframe,
   ProColorGradingConfig,
+  Scene3DState,
   TimelineClip,
   TimelineTrack,
 } from '../../../core/types';
@@ -59,6 +70,8 @@ export interface FfmpegBuilderState {
   targetH: number;
   targetFps: number;
   totalDurationSec: number;
+  motionTracks?: MotionTrack[];
+  scene3d?: Scene3DState;
   tempCacheFiles?: string[];
 }
 
@@ -162,7 +175,8 @@ function appendProColorGradingSteps(
   pro: ProColorGradingConfig,
   enableExpr?: string,
   frameW?: number,
-  frameH?: number
+  frameH?: number,
+  timing?: { clipStartSec: number; clipDurationSec: number; isTimelineTimed?: boolean }
 ): string {
   if (!hasActiveProColorGrading(pro)) return inLabel;
   const en = enableExpr ? `:enable='${enableExpr}'` : '';
@@ -177,24 +191,14 @@ function appendProColorGradingSteps(
     mkdirSync(masksDir, { recursive: true });
     const pwFileName = `pw_${process.pid}_${Date.now()}_${++state.stepSeq}.gray`;
     const pwAbsPath = resolveWithinRealpathSync(state.projectDir, 'cache', 'masks', pwFileName);
-    const alphaBytes = rasterizePowerWindowAlpha(pwW, pwH, pro.powerWindow);
-    writeFileSync(pwAbsPath, alphaBytes);
     if (!state.tempCacheFiles) state.tempCacheFiles = [];
     state.tempCacheFiles.push(pwAbsPath);
 
-    const mIdx = state.inputIndex++;
-    state.inputArgs.push(
-      '-f',
-      'rawvideo',
-      '-pix_fmt',
-      'gray',
-      '-s',
-      `${pwW}x${pwH}`,
-      '-r',
-      String(state.targetFps),
-      '-i',
-      pwAbsPath
-    );
+    const linkedTrack =
+      pro.powerWindow.trackLink?.enabled
+        ? findMotionTrackById(state.motionTracks, pro.powerWindow.trackLink.trackId)
+        : null;
+    const isTrackedDynamic = Boolean(linkedTrack && linkedTrack.keyframes.length >= 2);
 
     const basePad = nextPad(state, 'pwb');
     const gradeSrcPad = nextPad(state, 'pwg');
@@ -204,19 +208,110 @@ function appendProColorGradingSteps(
     const mergedPad = nextPad(state, 'pwma');
     const outPad = nextPad(state, 'pwo');
 
-    state.filterSteps.push(`[${curr}]split=2[${basePad}][${gradeSrcPad}]`);
-    state.filterSteps.push(`[${basePad}]format=yuv420p,setsar=1[${baseFmtPad}]`);
-    state.filterSteps.push(
-      `[${gradeSrcPad}]lut3d=file='${escapedCube}':interp=trilinear,format=yuva420p,setsar=1[${gradedPad}]`
-    );
-    state.filterSteps.push(`[${mIdx}:v]trim=end_frame=1,format=gray[${maskPad}]`);
-    state.filterSteps.push(
-      `[${gradedPad}][${maskPad}]alphamerge=eof_action=repeat:repeatlast=1[${mergedPad}]`
-    );
-    state.filterSteps.push(
-      `[${baseFmtPad}][${mergedPad}]overlay=0:0:eof_action=pass${en},format=yuv420p[${outPad}]`
-    );
-    curr = outPad;
+    if (isTrackedDynamic) {
+      const rasterW = pwW > 640 ? 640 : pwW;
+      const rasterH =
+        pwW > 640
+          ? Math.max(2, Math.round((pwH * (rasterW / pwW)) / 2) * 2)
+          : pwH;
+      const streamDurSec = timing?.isTimelineTimed
+        ? state.totalDurationSec
+        : Math.max(0.1, timing?.clipDurationSec ?? state.totalDurationSec);
+      const startSec = timing?.isTimelineTimed ? 0 : timing?.clipStartSec ?? 0;
+      const totalFrames = Math.max(2, Math.ceil(streamDurSec * state.targetFps) + 1);
+      const frameBytes = rasterW * rasterH;
+      const outBuf = Buffer.allocUnsafe(frameBytes * totalFrames);
+
+      let prevSig = '';
+      let prevOffset = -1;
+      for (let f = 0; f < totalFrames; f++) {
+        const timelineT = startSec + f / state.targetFps;
+        const resolvedPw = resolveTrackedPowerWindow(
+          pro.powerWindow,
+          state.motionTracks,
+          timelineT
+        );
+        const sig = `${resolvedPw.x.toFixed(4)}:${resolvedPw.y.toFixed(4)}:${resolvedPw.width.toFixed(4)}:${resolvedPw.height.toFixed(4)}:${resolvedPw.rotationDeg.toFixed(2)}`;
+        const dstOffset = f * frameBytes;
+        if (sig === prevSig && prevOffset >= 0) {
+          outBuf.copy(outBuf, dstOffset, prevOffset, prevOffset + frameBytes);
+        } else {
+          const alphaBytes = rasterizePowerWindowAlpha(rasterW, rasterH, resolvedPw);
+          outBuf.set(alphaBytes, dstOffset);
+          prevSig = sig;
+          prevOffset = dstOffset;
+        }
+      }
+      writeFileSync(pwAbsPath, outBuf);
+
+      const mIdx = state.inputIndex++;
+      state.inputArgs.push(
+        '-f',
+        'rawvideo',
+        '-pix_fmt',
+        'gray',
+        '-s',
+        `${rasterW}x${rasterH}`,
+        '-r',
+        String(state.targetFps),
+        '-i',
+        pwAbsPath
+      );
+
+      const scaleStep =
+        rasterW !== pwW || rasterH !== pwH ? `scale=${pwW}:${pwH}:flags=bilinear,` : '';
+      state.filterSteps.push(`[${curr}]split=2[${basePad}][${gradeSrcPad}]`);
+      state.filterSteps.push(`[${basePad}]format=yuv420p,setsar=1[${baseFmtPad}]`);
+      state.filterSteps.push(
+        `[${gradeSrcPad}]lut3d=file='${escapedCube}':interp=trilinear,format=yuva420p,setsar=1[${gradedPad}]`
+      );
+      state.filterSteps.push(
+        `[${mIdx}:v]${scaleStep}setpts=N/${state.targetFps}/TB,trim=duration=${streamDurSec.toFixed(3)},format=gray[${maskPad}]`
+      );
+      state.filterSteps.push(
+        `[${gradedPad}][${maskPad}]alphamerge=eof_action=repeat:repeatlast=1[${mergedPad}]`
+      );
+      state.filterSteps.push(
+        `[${baseFmtPad}][${mergedPad}]overlay=0:0:eof_action=pass${en},format=yuv420p[${outPad}]`
+      );
+      curr = outPad;
+    } else {
+      const resolvedPw = resolveTrackedPowerWindow(
+        pro.powerWindow,
+        state.motionTracks,
+        timing?.clipStartSec ?? 0
+      );
+      const alphaBytes = rasterizePowerWindowAlpha(pwW, pwH, resolvedPw);
+      writeFileSync(pwAbsPath, alphaBytes);
+
+      const mIdx = state.inputIndex++;
+      state.inputArgs.push(
+        '-f',
+        'rawvideo',
+        '-pix_fmt',
+        'gray',
+        '-s',
+        `${pwW}x${pwH}`,
+        '-r',
+        String(state.targetFps),
+        '-i',
+        pwAbsPath
+      );
+
+      state.filterSteps.push(`[${curr}]split=2[${basePad}][${gradeSrcPad}]`);
+      state.filterSteps.push(`[${basePad}]format=yuv420p,setsar=1[${baseFmtPad}]`);
+      state.filterSteps.push(
+        `[${gradeSrcPad}]lut3d=file='${escapedCube}':interp=trilinear,format=yuva420p,setsar=1[${gradedPad}]`
+      );
+      state.filterSteps.push(`[${mIdx}:v]trim=end_frame=1,format=gray[${maskPad}]`);
+      state.filterSteps.push(
+        `[${gradedPad}][${maskPad}]alphamerge=eof_action=repeat:repeatlast=1[${mergedPad}]`
+      );
+      state.filterSteps.push(
+        `[${baseFmtPad}][${mergedPad}]overlay=0:0:eof_action=pass${en},format=yuv420p[${outPad}]`
+      );
+      curr = outPad;
+    }
   } else {
     const outPad = nextPad(state, 'pg');
     state.filterSteps.push(
@@ -247,6 +342,8 @@ function appendProColorGradingSteps(
 export function createFfmpegOperatorContext(
   state: FfmpegBuilderState,
   opts: {
+    nodeId?: string;
+    clipId?: string;
     nodeLabel: string;
     params: Record<string, number | string | boolean>;
     paramKeyframes?: NodeParamKeyframe[];
@@ -255,9 +352,14 @@ export function createFfmpegOperatorContext(
     enableExpr?: string;
     frameW?: number;
     frameH?: number;
+    clipStartSec?: number;
+    clipDurationSec?: number;
+    preferRgbOutput?: boolean;
   }
 ): FfmpegOperatorContext {
   return {
+    nodeId: opts.nodeId,
+    clipId: opts.clipId,
     nodeLabel: opts.nodeLabel,
     params: opts.params,
     paramKeyframes: opts.paramKeyframes,
@@ -268,6 +370,10 @@ export function createFfmpegOperatorContext(
     targetH: opts.frameH ?? state.targetH,
     targetFps: state.targetFps,
     totalDurationSec: state.totalDurationSec,
+    clipStartSec: opts.clipStartSec,
+    clipDurationSec: opts.clipDurationSec,
+    scene3d: state.scene3d,
+    preferRgbOutput: opts.preferRgbOutput,
     nextPad: (prefix) => nextPad(state, prefix),
     pushFilter: (filterStep) => state.filterSteps.push(filterStep),
     addMediaInput: (mediaId) => {
@@ -293,6 +399,57 @@ export function createFfmpegOperatorContext(
       }
       return { inputIndex, asset };
     },
+    addRawRgbaFrameSequence: (req) => {
+      const w = Math.max(2, Math.round(req.width));
+      const h = Math.max(2, Math.round(req.height));
+      const fps = Math.max(1, Math.min(120, Math.round(req.fps)));
+      const totalFrames = req.isStaticSingleFrame ? 1 : Math.max(1, Math.round(req.totalFrames));
+      const frameBytes = w * h * 4;
+      const vfxDir = resolveWithinRealpathSync(state.projectDir, 'cache', 'vfx');
+      mkdirSync(vfxDir, { recursive: true });
+      const fileName = `${req.prefix}_${process.pid}_${Date.now()}_${++state.stepSeq}.rgba`;
+      const absPath = resolveWithinRealpathSync(state.projectDir, 'cache', 'vfx', fileName);
+      if (!state.tempCacheFiles) state.tempCacheFiles = [];
+      state.tempCacheFiles.push(absPath);
+
+      const outBuf = Buffer.allocUnsafe(frameBytes * totalFrames);
+      for (let f = 0; f < totalFrames; f++) {
+        const frame = req.renderFrame(f);
+        if (frame.data.byteLength !== frameBytes) {
+          throw new Error(
+            `Tamaño de buffer RGBA8 inesperado en ${req.prefix}: ${frame.data.byteLength} vs ${frameBytes}.`
+          );
+        }
+        outBuf.set(frame.data, f * frameBytes);
+      }
+      writeFileSync(absPath, outBuf);
+
+      const inputIndex = state.inputIndex++;
+      state.inputArgs.push(
+        '-f',
+        'rawvideo',
+        '-pix_fmt',
+        'rgba',
+        '-s',
+        `${w}x${h}`,
+        '-r',
+        String(fps),
+        '-i',
+        absPath
+      );
+
+      const padLabel = nextPad(state, req.prefix.slice(0, 6));
+      if (req.isStaticSingleFrame) {
+        state.filterSteps.push(
+          `[${inputIndex}:v]loop=-1:size=1:start=0,setpts=N/${fps}/TB,trim=duration=${req.durationSec.toFixed(3)},format=rgba,setsar=1[${padLabel}]`
+        );
+      } else {
+        state.filterSteps.push(
+          `[${inputIndex}:v]setpts=N/${fps}/TB,trim=duration=${req.durationSec.toFixed(3)},format=rgba,setsar=1[${padLabel}]`
+        );
+      }
+      return { inputIndex, padLabel };
+    },
   };
 }
 
@@ -303,7 +460,8 @@ export function appendClipEffectsSteps(
   ownerName: string,
   enableExpr?: string,
   frameW?: number,
-  frameH?: number
+  frameH?: number,
+  clipMeta?: { clipId?: string; clipStartSec?: number; clipDurationSec?: number }
 ): string {
   let curr = inLabel;
   for (const eff of effects) {
@@ -319,7 +477,7 @@ export function appendClipEffectsSteps(
     ) {
       throw new Error(
         compatWarn ??
-          `No se puede exportar el clip "${ownerName}": el efecto "${eff.type}" no tiene operador exportable.`
+          `No se puede exportar el clip "${ownerName}": contiene efectos no soportados como efecto de clip ("${eff.type}").`
       );
     }
     const mergedParams = { ...op.defaultParams, ...eff.params };
@@ -328,6 +486,8 @@ export function appendClipEffectsSteps(
       throw new Error(paramErrs[0]);
     }
     const ctx = createFfmpegOperatorContext(state, {
+      nodeId: eff.id,
+      clipId: clipMeta?.clipId,
       nodeLabel: `${ownerName} · ${op.label}`,
       params: mergedParams,
       inputs: { in: curr },
@@ -335,6 +495,8 @@ export function appendClipEffectsSteps(
       enableExpr,
       frameW,
       frameH,
+      clipStartSec: clipMeta?.clipStartSec,
+      clipDurationSec: clipMeta?.clipDurationSec,
     });
     curr = op.compileFfmpeg(ctx);
   }
@@ -347,7 +509,8 @@ export function appendColorAndEffectSteps(
   cc: EvaluatedParityColor | null,
   enableExpr?: string,
   frameW?: number,
-  frameH?: number
+  frameH?: number,
+  timing?: { clipStartSec: number; clipDurationSec: number; isTimelineTimed?: boolean }
 ): string {
   if (!cc) return inLabel;
   const en = enableExpr ? `:enable='${enableExpr}'` : '';
@@ -373,7 +536,15 @@ export function appendColorAndEffectSteps(
   );
 
   if (cc.proGrading && hasActiveProColorGrading(cc.proGrading)) {
-    curr = appendProColorGradingSteps(state, curr, cc.proGrading, enableExpr, frameW, frameH);
+    curr = appendProColorGradingSteps(
+      state,
+      curr,
+      cc.proGrading,
+      enableExpr,
+      frameW,
+      frameH,
+      timing
+    );
   }
 
   const lutAbsPath = resolveCubeLutFfmpegPath(state.projectDir, cc.lut3d);
@@ -481,8 +652,14 @@ export function buildMaskSourcePad(
   const clipStartSec = options?.clipStartSec ?? 0;
   const clipDurationSec = options?.clipDurationSec ?? totalDurationSec;
 
-  const isAnimated = hasAnimatedMaskKeyframes(mask);
-  const needsRasterStream = mask.shape === 'bezier' || isAnimated || Boolean(mask.keyframes && mask.keyframes.length > 0);
+  const isDynamic = isMaskDynamic(mask, state.motionTracks);
+  const hasRotation = Math.abs(mask.rotationDeg ?? 0) > 0.05;
+  const needsRasterStream =
+    mask.shape === 'bezier' ||
+    hasRotation ||
+    isDynamic ||
+    Boolean(mask.keyframes && mask.keyframes.length > 0) ||
+    Boolean(mask.trackLink?.enabled);
 
   if (needsRasterStream) {
     const masksDir = resolveWithinRealpathSync(state.projectDir, 'cache', 'masks');
@@ -492,8 +669,8 @@ export function buildMaskSourcePad(
     if (!state.tempCacheFiles) state.tempCacheFiles = [];
     state.tempCacheFiles.push(maskAbsPath);
 
-    if (isAnimated) {
-      // Cap raster size for multi-frame keyframed masks to keep export fast & memory-bounded
+    if (isDynamic) {
+      // Cap raster size for multi-frame keyframed/tracked masks to keep export fast & memory-bounded
       const rasterW = targetW > 640 ? 640 : targetW;
       const rasterH =
         targetW > 640
@@ -508,8 +685,13 @@ export function buildMaskSourcePad(
       for (let f = 0; f < totalFrames; f++) {
         const timelineT = f / targetFps;
         const localT = clamp(timelineT - clipStartSec, 0, Math.max(0.01, clipDurationSec));
-        const evaluated = evaluateLayerMaskAtTime(mask, localT);
-        const sig = `${evaluated.x.toFixed(4)}:${evaluated.y.toFixed(4)}:${evaluated.width.toFixed(4)}:${evaluated.height.toFixed(4)}:${evaluated.feather.toFixed(4)}:${evaluated.shape === 'bezier' ? evaluated.points.map((p) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`).join('|') : ''}`;
+        const evaluated = evaluateAndCoupleLayerMask(
+          mask,
+          localT,
+          timelineT,
+          state.motionTracks
+        );
+        const sig = `${evaluated.shape}:${evaluated.x.toFixed(4)}:${evaluated.y.toFixed(4)}:${evaluated.width.toFixed(4)}:${evaluated.height.toFixed(4)}:${evaluated.rotationDeg.toFixed(2)}:${evaluated.feather.toFixed(4)}:${evaluated.shape === 'bezier' ? evaluated.points.map((p) => `${p.x.toFixed(3)},${p.y.toFixed(3)},${(p.handleInX ?? p.x).toFixed(2)},${(p.handleOutX ?? p.x).toFixed(2)}`).join('|') : ''}`;
         const dstOffset = f * frameBytes;
         if (sig === prevSig && prevFrameOffset >= 0) {
           outBuf.copy(outBuf, dstOffset, prevFrameOffset, prevFrameOffset + frameBytes);
@@ -546,8 +728,8 @@ export function buildMaskSourcePad(
       return maskPad;
     }
 
-    // Static Bézier or single-keyframe mask: write 1 raster frame and loop in filtergraph
-    const evaluated = evaluateLayerMaskAtTime(mask, 0);
+    // Static Bézier / rotated / single-keyframe mask: write 1 raster frame and loop in filtergraph
+    const evaluated = evaluateAndCoupleLayerMask(mask, 0, clipStartSec, state.motionTracks);
     const alpha = rasterizeLayerMaskAlpha(evaluated, targetW, targetH);
     writeFileSync(maskAbsPath, alpha);
 
@@ -750,6 +932,10 @@ export function buildNodeGraphFilterSteps(
     );
   }
 
+  const graphHasRgbVfx = compiled.orderedActiveNodes.some(
+    (n) => n.enabled !== false && (n.kind === 'scene_3d' || n.kind === 'particles')
+  );
+
   let finalLabel = baseTimelineLabel;
 
   for (const node of compiled.orderedActiveNodes) {
@@ -794,11 +980,14 @@ export function buildNodeGraphFilterSteps(
     }
 
     const opCtx = createFfmpegOperatorContext(state, {
+      nodeId: node.id,
+      clipId: 'project',
       nodeLabel: node.label,
       params: { ...operator.defaultParams, ...node.params },
       paramKeyframes: node.keyframes,
       inputs: inputPads,
       baseTimelineLabel: assignedTimelineLabel,
+      preferRgbOutput: graphHasRgbVfx,
     });
 
     const outPad = operator.compileFfmpeg(opCtx);
@@ -835,7 +1024,19 @@ export function appendAdjustmentClipVideoSteps(
   if (clip.adjustment.nodeGraph?.enabled) {
     processedLabel = buildNodeGraphFilterSteps(state, clip.adjustment.nodeGraph, rawLabel);
   } else {
-    processedLabel = appendColorAndEffectSteps(state, rawLabel, parity.colorCorrection);
+    processedLabel = appendColorAndEffectSteps(
+      state,
+      rawLabel,
+      parity.colorCorrection,
+      undefined,
+      state.targetW,
+      state.targetH,
+      {
+        clipStartSec: clip.startSec,
+        clipDurationSec: clip.durationSec,
+        isTimelineTimed: true,
+      }
+    );
     if (clip.effects.length > 0) {
       processedLabel = appendClipEffectsSteps(state, processedLabel, clip.effects, clip.name);
     }
@@ -1105,16 +1306,30 @@ export function appendMediaClipVideoSteps(
 
   const localT = `t-${clip.startSec.toFixed(3)}`;
   const localTGeQ = `T-${clip.startSec.toFixed(3)}`;
-  const xKfExpr = buildPiecewiseKeyframeFfmpegExpr(clip.keyframes, 'x', localT, -10, 10);
-  const yKfExpr = buildPiecewiseKeyframeFfmpegExpr(clip.keyframes, 'y', localT, -10, 10);
-  const scaleKfExpr = buildPiecewiseKeyframeFfmpegExpr(clip.keyframes, 'scale', localT, 0.05, 10);
-  const rotKfExpr = buildPiecewiseKeyframeFfmpegExpr(
-    clip.keyframes,
-    'rotationDeg',
-    localT,
-    -3600,
-    3600
+  const trackedTfExprs = buildTrackCoupledTransformFfmpegExprs(
+    clip,
+    parity.transform,
+    state.motionTracks,
+    localT
   );
+  const xKfExpr =
+    trackedTfExprs.xExpr ??
+    buildPiecewiseKeyframeFfmpegExpr(clip.keyframes, 'x', localT, -10, 10);
+  const yKfExpr =
+    trackedTfExprs.yExpr ??
+    buildPiecewiseKeyframeFfmpegExpr(clip.keyframes, 'y', localT, -10, 10);
+  const scaleKfExpr =
+    trackedTfExprs.scaleExpr ??
+    buildPiecewiseKeyframeFfmpegExpr(clip.keyframes, 'scale', localT, 0.05, 10);
+  const rotKfExpr =
+    trackedTfExprs.rotExpr ??
+    buildPiecewiseKeyframeFfmpegExpr(
+      clip.keyframes,
+      'rotationDeg',
+      localT,
+      -3600,
+      3600
+    );
   const opacityKfExpr = buildPiecewiseKeyframeFfmpegExpr(clip.keyframes, 'opacity', localTGeQ, 0, 1);
 
   const fit1x = computeFitDimensions(
@@ -1156,7 +1371,12 @@ export function appendMediaClipVideoSteps(
     parity.colorCorrection,
     undefined,
     evenW,
-    evenH
+    evenH,
+    {
+      clipStartSec: clip.startSec,
+      clipDurationSec: clip.durationSec,
+      isTimelineTimed: false,
+    }
   );
   if (clip.effects.length > 0) {
     processedClipLabel = appendClipEffectsSteps(
@@ -1166,7 +1386,8 @@ export function appendMediaClipVideoSteps(
       clip.name,
       undefined,
       evenW,
-      evenH
+      evenH,
+      { clipId: clip.id, clipStartSec: clip.startSec, clipDurationSec: clip.durationSec }
     );
   }
 
@@ -1240,6 +1461,23 @@ export function appendMediaClipVideoSteps(
         clipDurationSec: adjClip.durationSec,
       }
     );
+  }
+
+  // Apply clip-level animated / tracked Bézier or geometric alpha mask (Fase B6)
+  if (clip.mask?.enabled) {
+    const clipMaskPad = buildMaskSourcePad(state, clip.mask, {
+      width: evenW,
+      height: evenH,
+      clipStartSec: clip.startSec,
+      clipDurationSec: clip.durationSec,
+    });
+    const maskedFmt = nextPad(state, 'cmf');
+    const maskedOut = nextPad(state, 'cmo');
+    state.filterSteps.push(`[${processedClipLabel}]format=yuva420p[${maskedFmt}]`);
+    state.filterSteps.push(
+      `[${maskedFmt}][${clipMaskPad}]alphamerge=eof_action=repeat:repeatlast=1[${maskedOut}]`
+    );
+    processedClipLabel = maskedOut;
   }
 
   const transWin = resolveClipTransitionWindows(clip);
@@ -1341,6 +1579,139 @@ export function appendMediaClipVideoSteps(
   state.filterSteps.push(`[${processedClipLabel}]${postEffectsChain.join(',')}[${clipFinalLabel}]`);
   state.filterSteps.push(
     `[${currentVideoLabel}][${clipFinalLabel}]overlay=x=${overlayXExpr}:y=${overlayYExpr}:eof_action=pass:enable='between(t,${clip.startSec.toFixed(3)},${clipEndSec.toFixed(3)})'[${nextLabel}]`
+  );
+  return nextLabel;
+}
+
+/**
+ * Exports a Fase B7 deterministic Shape Layer clip using the exact same `renderShapeLayerFrame`
+ * CPU vector rasterizer used by Preview, ensuring subpixel, fillRule, trimPaths, and stroke parity.
+ */
+export function appendShapeClipVideoSteps(
+  state: FfmpegBuilderState,
+  currentVideoLabel: string,
+  clip: TimelineClip,
+  parity: EvaluatedClipParityState
+): string {
+  if (!parity.isVisuallyVisible || !clip.shapeLayer) return currentVideoLabel;
+
+  const { targetW, targetH, targetFps } = state;
+  const clipEndSec = clip.startSec + clip.durationSec;
+  const isAnimated = isShapeLayerAnimated(clip.shapeLayer);
+  const totalFrames = isAnimated ? Math.max(1, Math.ceil(clip.durationSec * targetFps)) : 1;
+
+  const vfxDir = resolveWithinRealpathSync(state.projectDir, 'cache', 'vfx');
+  mkdirSync(vfxDir, { recursive: true });
+  const shpFileName = `shape_${process.pid}_${Date.now()}_${++state.stepSeq}.rgba`;
+  const shpAbsPath = resolveWithinRealpathSync(state.projectDir, 'cache', 'vfx', shpFileName);
+  if (!state.tempCacheFiles) state.tempCacheFiles = [];
+  state.tempCacheFiles.push(shpAbsPath);
+
+  const frameBytes = targetW * targetH * 4;
+  const outBuf = Buffer.allocUnsafe(frameBytes * totalFrames);
+  for (let f = 0; f < totalFrames; f++) {
+    const localSec = f / targetFps;
+    const frame = renderShapeLayerFrame(clip.shapeLayer, localSec, targetW, targetH);
+    outBuf.set(frame.data, f * frameBytes);
+  }
+  writeFileSync(shpAbsPath, outBuf);
+
+  const idx = state.inputIndex++;
+  state.inputArgs.push(
+    '-f',
+    'rawvideo',
+    '-pix_fmt',
+    'rgba',
+    '-s',
+    `${targetW}x${targetH}`,
+    '-r',
+    String(targetFps),
+    '-i',
+    shpAbsPath
+  );
+
+  const rawShapePad = nextPad(state, 'shpr');
+  if (isAnimated) {
+    state.filterSteps.push(
+      `[${idx}:v]setpts=N/${targetFps}/TB,format=rgba,setsar=1[${rawShapePad}]`
+    );
+  } else {
+    state.filterSteps.push(
+      `[${idx}:v]loop=-1:size=1:start=0,setpts=N/${targetFps}/TB,trim=duration=${clip.durationSec.toFixed(3)},format=rgba,setsar=1[${rawShapePad}]`
+    );
+  }
+
+  let processedPad = rawShapePad;
+  if (clip.effects && clip.effects.length > 0) {
+    processedPad = appendClipEffectsSteps(
+      state,
+      processedPad,
+      clip.effects,
+      clip.name,
+      undefined,
+      targetW,
+      targetH,
+      {
+        clipId: clip.id,
+        clipStartSec: clip.startSec,
+        clipDurationSec: clip.durationSec,
+      }
+    );
+  }
+
+  const localT = `t-${clip.startSec.toFixed(3)}`;
+  const localTGeQ = `T-${clip.startSec.toFixed(3)}`;
+  const xKfExpr = buildPiecewiseKeyframeFfmpegExpr(clip.keyframes, 'x', localT, -10, 10);
+  const yKfExpr = buildPiecewiseKeyframeFfmpegExpr(clip.keyframes, 'y', localT, -10, 10);
+  const scaleKfExpr = buildPiecewiseKeyframeFfmpegExpr(clip.keyframes, 'scale', localT, 0.05, 10);
+  const rotKfExpr = buildPiecewiseKeyframeFfmpegExpr(clip.keyframes, 'rotationDeg', localT, -3600, 3600);
+  const opacityKfExpr = buildPiecewiseKeyframeFfmpegExpr(clip.keyframes, 'opacity', localTGeQ, 0, 1);
+
+  const postChain: string[] = [];
+  if (scaleKfExpr) {
+    postChain.push(
+      `scale=w='max(2,trunc(${targetW}*(${scaleKfExpr})/2)*2)':h='max(2,trunc(${targetH}*(${scaleKfExpr})/2)*2)':eval=frame`
+    );
+  } else if (Math.abs(parity.transform.scale - 1) > 0.005) {
+    const sw = Math.max(2, Math.round((targetW * parity.transform.scale) / 2) * 2);
+    const sh = Math.max(2, Math.round((targetH * parity.transform.scale) / 2) * 2);
+    postChain.push(`scale=${sw}:${sh}:flags=bilinear`);
+  }
+
+  postChain.push('format=yuva420p');
+  if (opacityKfExpr) {
+    postChain.push(`geq=lum='lum(X,Y)':cb='cb(X,Y)':cr='cr(X,Y)':a='alpha(X,Y)*(${opacityKfExpr})'`);
+  } else if (parity.transform.opacity < 0.999) {
+    postChain.push(`colorchannelmixer=aa=${parity.transform.opacity.toFixed(3)}`);
+  }
+
+  if (rotKfExpr) {
+    postChain.push(`rotate='(${rotKfExpr})*PI/180':c=black@0:ow='hypot(iw,ih)':oh='hypot(iw,ih)'`);
+  } else if (Math.abs(parity.transform.rotationDeg) > 0.05) {
+    const rad = ((parity.transform.rotationDeg * Math.PI) / 180).toFixed(6);
+    postChain.push(`rotate=${rad}:c=black@0:ow=rotw(${rad}):oh=roth(${rad})`);
+  }
+
+  if (clip.startSec > 0.0005) {
+    postChain.push(`setpts=PTS+${clip.startSec.toFixed(3)}/TB`);
+  }
+
+  const shpReady = nextPad(state, 'shpc');
+  state.filterSteps.push(`[${processedPad}]${postChain.join(',')}[${shpReady}]`);
+  processedPad = shpReady;
+
+  const shiftX = Math.round(parity.transform.x * (targetW / 2));
+  const shiftY = Math.round(parity.transform.y * (targetH / 2));
+  const overlayXExpr = xKfExpr
+    ? `'(W-w)/2+(${xKfExpr})*${(targetW / 2).toFixed(2)}'`
+    : `(W-w)/2+${shiftX}`;
+  const overlayYExpr = yKfExpr
+    ? `'(H-h)/2+(${yKfExpr})*${(targetH / 2).toFixed(2)}'`
+    : `(H-h)/2+${shiftY}`;
+
+  const nextLabel = `vstep_${++state.videoStepIndex}`;
+  state.filterSteps.push(
+    `[${currentVideoLabel}][${processedPad}]overlay=x=${overlayXExpr}:y=${overlayYExpr}:eof_action=pass:enable='between(t,${clip.startSec.toFixed(3)},${clipEndSec.toFixed(3)})',format=yuv420p[${nextLabel}]`
   );
   return nextLabel;
 }

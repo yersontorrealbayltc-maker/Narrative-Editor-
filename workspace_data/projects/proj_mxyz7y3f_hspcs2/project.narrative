@@ -1,0 +1,219 @@
+{
+  "formatVersion": "1.1.0",
+  "id": "proj_mxyz7y3f_hspcs2",
+  "name": "B7 Scene3D Golden Frames",
+  "description": "",
+  "createdAt": "2026-12-22T17:27:14.523Z",
+  "updatedAt": "2026-12-22T17:27:14.532Z",
+  "workMode": "creator",
+  "settings": {
+    "width": 160,
+    "height": 120,
+    "fps": 24,
+    "aspectRatio": "16:9",
+    "sampleRate": 48000,
+    "backgroundColor": "#000000",
+    "proxyResolution": "540p",
+    "proxyQuality": "fast",
+    "useProxiesInPreview": true
+  },
+  "media": [],
+  "tracks": [
+    {
+      "id": "trk_v1",
+      "name": "Video 1",
+      "type": "video",
+      "order": 0,
+      "locked": false,
+      "hidden": false,
+      "muted": false,
+      "volume": 1
+    },
+    {
+      "id": "trk_t1",
+      "name": "Texto 1",
+      "type": "text",
+      "order": 1,
+      "locked": false,
+      "hidden": false,
+      "muted": false,
+      "volume": 1
+    },
+    {
+      "id": "trk_a1",
+      "name": "Audio 1",
+      "type": "audio",
+      "order": 2,
+      "locked": false,
+      "hidden": false,
+      "muted": false,
+      "volume": 1
+    }
+  ],
+  "clips": [
+    {
+      "id": "clip_shp_mxyz7y3h_qiybig",
+      "trackId": "trk_v1",
+      "kind": "shape",
+      "name": "Timeline Span",
+      "startSec": 0,
+      "durationSec": 2,
+      "sourceInSec": 0,
+      "sourceOutSec": 2,
+      "volume": 1,
+      "muted": true,
+      "speed": 1,
+      "transform": {
+        "x": 0,
+        "y": 0,
+        "scale": 1,
+        "rotationDeg": 0,
+        "opacity": 1
+      },
+      "shapeLayer": {
+        "shapes": [
+          {
+            "id": "shp_mxyz7y3i_397h3b",
+            "name": "Rectángulo",
+            "kind": "rect",
+            "enabled": true,
+            "transform": {
+              "anchorX": 0,
+              "anchorY": 0,
+              "positionX": 0.5,
+              "positionY": 0.5,
+              "scaleX": 1,
+              "scaleY": 1,
+              "rotationDeg": 0,
+              "opacity": 1
+            },
+            "modifiers": [],
+            "fill": {
+              "enabled": true,
+              "type": "solid",
+              "color": "#38BDF8",
+              "gradientEndColor": "#6366F1",
+              "gradientAngleDeg": 45,
+              "opacity": 1,
+              "fillRule": "nonzero"
+            },
+            "stroke": {
+              "enabled": true,
+              "color": "#F8FAFC",
+              "width": 6,
+              "opacity": 1,
+              "lineCap": "round",
+              "lineJoin": "round",
+              "miterLimit": 4
+            },
+            "rect": {
+              "width": 0.38,
+              "height": 0.24,
+              "cornerRadius": 0.02
+            }
+          }
+        ],
+        "blendMode": "over"
+      },
+      "effects": [],
+      "keyframes": []
+    }
+  ],
+  "markers": [],
+  "scene3d": {
+    "activeModelSource": "procedural_vehicle",
+    "modelName": "Prototipo Vehículo GT",
+    "shaderMode": "pbr",
+    "rotationY": 0.2,
+    "scale": 1,
+    "explodeAmount": 0.35,
+    "lightIntensity": 1.4,
+    "outlineWidth": 0.03,
+    "backgroundHex": "#0F131C",
+    "reliefDepth": 0.4,
+    "transparentBackground": false,
+    "animRotationSpeedRadPerSec": 1.4
+  },
+  "nodeGraph": {
+    "enabled": true,
+    "nodes": [
+      {
+        "id": "node_b7_3d",
+        "kind": "scene_3d",
+        "version": "1.0.0",
+        "label": "Scene3D",
+        "x": 180,
+        "y": 120,
+        "enabled": true,
+        "params": {
+          "opacity": 1,
+          "blend": "over",
+          "shaderMode": "pbr",
+          "rotationY": 0.4,
+          "animRotationSpeedRadPerSec": 0.6,
+          "scale": 1,
+          "explodeAmount": 0,
+          "lightIntensity": 1.2,
+          "outlineWidth": 0.15,
+          "transparentBackground": false,
+          "backgroundHex": "#0B1120"
+        }
+      },
+      {
+        "id": "node_b7_part",
+        "kind": "particles",
+        "version": "1.0.0",
+        "label": "Partículas VFX",
+        "x": 180,
+        "y": 120,
+        "enabled": true,
+        "params": {
+          "preset": "sparks",
+          "seed": 2026,
+          "density": 45,
+          "bursts": 8,
+          "speed": 1.1,
+          "gravity": 0.3,
+          "turbulence": 0.35,
+          "size": 1.3,
+          "emitterX": 0.5,
+          "emitterY": 0.5,
+          "spreadDeg": 140,
+          "drag": 0.45,
+          "colorHex": "#F59E0B"
+        }
+      },
+      {
+        "id": "node_b7_out",
+        "kind": "output",
+        "version": "1.0.0",
+        "label": "Output Viewer",
+        "x": 180,
+        "y": 120,
+        "enabled": true,
+        "params": {}
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "fromNodeId": "node_b7_3d",
+        "fromPort": "out",
+        "toNodeId": "node_b7_part",
+        "toPort": "in"
+      },
+      {
+        "id": "e2",
+        "fromNodeId": "node_b7_part",
+        "fromPort": "out",
+        "toNodeId": "node_b7_out",
+        "toPort": "in"
+      }
+    ],
+    "version": "2.0.0"
+  },
+  "metadata": {
+    "appVersion": "0.3.0",
+    "lastSavedBy": "Narrative Editor"
+  }
+}

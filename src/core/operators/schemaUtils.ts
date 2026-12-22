@@ -1,4 +1,4 @@
-import { clamp } from '../editing/evaluation';
+import { buildBezierTrackFfmpegExpr } from '../mograph/bezierGraph';
 import type { NodeParamKeyframe } from '../types';
 import type { OperatorParamSchema } from './types';
 
@@ -62,7 +62,7 @@ export function defaultsFromSchema(
 
 /**
  * Compiles a piecewise FFmpeg time expression for a NodeParamKeyframe track,
- * matching evaluateNodeParamAtTime easing curves exactly.
+ * matching evaluateNodeParamAtTime (including Fase B7 cubic Bézier curves & hold) exactly.
  */
 export function buildNodeParamTimeExpr(
   keyframes: NodeParamKeyframe[] | undefined,
@@ -72,61 +72,9 @@ export function buildNodeParamTimeExpr(
   maxVal?: number
 ): string | null {
   if (!keyframes || keyframes.length === 0) return null;
-  const sorted = keyframes
-    .filter((k) => k.paramKey === paramKey && Number.isFinite(k.timeSec) && Number.isFinite(k.value))
-    .sort((a, b) => a.timeSec - b.timeSec);
-  if (sorted.length === 0) return null;
-
-  const deduped: NodeParamKeyframe[] = [];
-  for (const k of sorted) {
-    const val =
-      minVal !== undefined && maxVal !== undefined ? clamp(k.value, minVal, maxVal) : k.value;
-    const prev = deduped[deduped.length - 1];
-    if (prev && Math.abs(prev.timeSec - k.timeSec) < 0.001) {
-      deduped[deduped.length - 1] = { ...k, value: val };
-    } else {
-      deduped.push({ ...k, value: val });
-    }
-  }
-
-  if (deduped.length === 1) {
-    return deduped[0].value.toFixed(4);
-  }
-
-  const buildSeg = (a: NodeParamKeyframe, b: NodeParamKeyframe): string => {
-    const span = Math.max(0.0001, b.timeSec - a.timeSec);
-    const u = `min(max(((${timeVar})-${a.timeSec.toFixed(4)})/${span.toFixed(4)},0),1)`;
-    let eased: string;
-    switch (b.easing) {
-      case 'ease-in':
-        eased = `pow(${u},2)`;
-        break;
-      case 'ease-out':
-        eased = `(1-pow(1-${u},2))`;
-        break;
-      case 'ease-in-out':
-        eased = `if(lt(${u},0.5),2*pow(${u},2),1-pow(-2*${u}+2,2)/2)`;
-        break;
-      case 'linear':
-      default:
-        eased = u;
-        break;
-    }
-    const delta = b.value - a.value;
-    if (Math.abs(delta) < 1e-6) return a.value.toFixed(4);
-    return `(${a.value.toFixed(4)}+(${delta.toFixed(4)})*${eased})`;
-  };
-
-  let expr = deduped[deduped.length - 1].value.toFixed(4);
-  for (let i = deduped.length - 2; i >= 0; i--) {
-    const a = deduped[i];
-    const b = deduped[i + 1];
-    expr = `if(lt(${timeVar},${b.timeSec.toFixed(4)}),${buildSeg(a, b)},${expr})`;
-  }
-  expr = `if(lte(${timeVar},${deduped[0].timeSec.toFixed(4)}),${deduped[0].value.toFixed(4)},${expr})`;
-
-  if (minVal !== undefined && maxVal !== undefined) {
-    return `min(max(${expr},${minVal}),${maxVal})`;
-  }
-  return expr;
+  const matching = keyframes.filter(
+    (k) => k.paramKey === paramKey && Number.isFinite(k.timeSec) && Number.isFinite(k.value)
+  );
+  if (matching.length === 0) return null;
+  return buildBezierTrackFfmpegExpr(matching, timeVar, minVal, maxVal);
 }

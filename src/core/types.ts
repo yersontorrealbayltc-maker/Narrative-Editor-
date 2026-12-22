@@ -4,7 +4,7 @@ export const NARRATIVE_APP_VERSION = '0.3.0';
 
 export type MediaKind = 'video' | 'audio' | 'image';
 export type TrackType = 'video' | 'audio' | 'text' | 'adjustment' | 'markers';
-export type ClipKind = 'video' | 'audio' | 'image' | 'text' | 'adjustment';
+export type ClipKind = 'video' | 'audio' | 'image' | 'text' | 'adjustment' | 'shape';
 export type AspectRatioPreset = '16:9' | '9:16' | '1:1';
 export type PreviewQuality = 'full' | 'threeQuarter' | 'half' | 'quarter';
 export type PreviewComparisonMode =
@@ -168,6 +168,8 @@ export interface PowerWindowConfig {
   feather: number;
   /** Invert region (grade outside window instead of inside) */
   invert: boolean;
+  /** Optional 2D motion track coupling (Fase B6) */
+  trackLink?: TrackParentingLink;
 }
 
 export interface ColorSpaceTransformConfig {
@@ -289,9 +291,113 @@ export interface MaskKeyframe {
   y: number;
   width: number;
   height: number;
+  /** Optional rotation in degrees (-3600..3600) */
+  rotationDeg?: number;
   feather: number;
   points?: MaskBezierPoint[];
   easing: KeyframeEasing;
+}
+
+export interface Point2D {
+  x: number;
+  y: number;
+}
+
+/** 4 ordered planar corners in normalized [0..1] frame coordinates: TL, TR, BR, BL */
+export type PlanarQuad = [Point2D, Point2D, Point2D, Point2D];
+
+export type MotionTrackMode = 'point' | 'planar';
+
+export type TrackFailureReason =
+  | 'none'
+  | 'low_confidence'
+  | 'high_reprojection_error'
+  | 'insufficient_inliers'
+  | 'out_of_bounds'
+  | 'low_texture';
+
+export interface MotionTrackKeyframe {
+  /** Timeline time in seconds */
+  timeSec: number;
+  /** Normalized tracked center X (0..1) */
+  x: number;
+  /** Normalized tracked center Y (0..1) */
+  y: number;
+  /** Relative scale factor (default 1) */
+  scale: number;
+  /** Relative rotation in degrees (default 0) */
+  rotationDeg: number;
+  /** For planar mode: 4 tracked corners (TL, TR, BR, BL) in normalized [0..1] space */
+  quad?: PlanarQuad;
+  /** For planar mode: 9-element row-major 3x3 projective homography (ref [0..1] -> cur [0..1]) */
+  homography?: number[];
+  /** Match confidence [0..1] */
+  confidence: number;
+  /** Measured forward-backward or RANSAC reprojection residual in pixels */
+  reprojectionErrorPx: number;
+  /** For planar mode: fraction of inlier feature correspondences [0..1] */
+  inlierRatio?: number;
+  /** True when user manually anchored/repaired this frame */
+  isManualAnchor?: boolean;
+  status: 'ok' | 'degraded' | 'lost';
+  failureReason?: TrackFailureReason;
+}
+
+export interface MotionTrackSegmentQuality {
+  startTimeSec: number;
+  endTimeSec: number;
+  frameCount: number;
+  quality: 'good' | 'degraded' | 'failed';
+  reason: TrackFailureReason;
+}
+
+export interface MotionTrackQualityReport {
+  frameCount: number;
+  okFrames: number;
+  degradedFrames: number;
+  lostFrames: number;
+  avgConfidence: number;
+  minConfidence: number;
+  avgReprojectionErrorPx: number;
+  maxReprojectionErrorPx: number;
+  avgInlierRatio?: number;
+  segments: MotionTrackSegmentQuality[];
+}
+
+export interface MotionTrack {
+  id: string;
+  name: string;
+  sourceClipId: string;
+  mode: MotionTrackMode;
+  /** Reference timeline timestamp in seconds where the target was initialized */
+  referenceTimeSec: number;
+  /** Reference target bounding box in normalized [0..1] coordinates */
+  referenceBox: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  };
+  /** Optional reference planar quad in normalized [0..1] coordinates */
+  referenceQuad?: PlanarQuad;
+  /** Normalized search radius around previous position (0.02..0.35) */
+  searchRadiusNorm: number;
+  keyframes: MotionTrackKeyframe[];
+  quality?: MotionTrackQualityReport;
+}
+
+export interface TrackParentingLink {
+  trackId: string;
+  enabled: boolean;
+  applyPosition: boolean;
+  applyScale: boolean;
+  applyRotation: boolean;
+  /** Apply full 3x3 projective homography warp when coupled to a planar track */
+  applyPerspective?: boolean;
+  offsetX?: number;
+  offsetY?: number;
+  offsetRotationDeg?: number;
+  scaleMultiplier?: number;
 }
 
 export interface LayerMaskConfig {
@@ -305,6 +411,8 @@ export interface LayerMaskConfig {
   width: number;
   /** Normalized height (0.05..1) */
   height: number;
+  /** Optional rotation in degrees (-3600..3600) */
+  rotationDeg?: number;
   /** Normalized softness (0..0.4) */
   feather: number;
   invert: boolean;
@@ -312,6 +420,8 @@ export interface LayerMaskConfig {
   points?: MaskBezierPoint[];
   /** Optional animated mask keyframes evaluated in clip-local time */
   keyframes?: MaskKeyframe[];
+  /** Optional 2D/planar motion track coupling (Fase B6) */
+  trackLink?: TrackParentingLink;
 }
 
 export interface AdjustmentLayerConfig {
@@ -353,12 +463,182 @@ export interface EffectInstance {
 
 export type KeyframeEasing = 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out';
 
+export type KeyframeInterpolationMode = 'linear' | 'hold' | 'bezier';
+
+export type KeyframeTangentMode = 'smooth' | 'broken' | 'auto';
+
+export interface KeyframeBezierTangents {
+  /** Incoming control point X offset in normalized segment [0..1] (measured backward from keyframe: 0..1 means t1 - inX*dt) or standard cubic [0..1] handle X */
+  inX: number;
+  /** Incoming control point Y normalized factor (allows vertical overshoot outside [0..1]) */
+  inY: number;
+  /** Outgoing control point X normalized position in [0..1] */
+  outX: number;
+  /** Outgoing control point Y normalized factor (allows vertical overshoot outside [0..1]) */
+  outY: number;
+  tangentMode?: KeyframeTangentMode;
+}
+
 export interface Keyframe {
   id: string;
   property: 'opacity' | 'scale' | 'x' | 'y' | 'rotationDeg' | 'volume' | 'pan';
   timeSec: number;
   value: number;
   easing: KeyframeEasing;
+  /** Optional Fase B7 Graph Editor incoming interpolation mode */
+  interpolationIn?: KeyframeInterpolationMode;
+  /** Optional Fase B7 Graph Editor outgoing interpolation mode */
+  interpolationOut?: KeyframeInterpolationMode;
+  /** Optional Fase B7 Graph Editor cubic Bézier tangent handles */
+  tangents?: KeyframeBezierTangents;
+}
+
+export interface ShapeTransform2D {
+  /** Normalized anchor point relative to shape center (-1..1, default 0) */
+  anchorX: number;
+  anchorY: number;
+  /** Normalized center position in frame (0..1, default 0.5) */
+  positionX: number;
+  positionY: number;
+  scaleX: number;
+  scaleY: number;
+  rotationDeg: number;
+  opacity: number;
+}
+
+export interface ShapeBezierVertex {
+  /** Vertex position in normalized shape-local coordinates */
+  x: number;
+  y: number;
+  /** Relative incoming tangent vector */
+  inTangentX: number;
+  inTangentY: number;
+  /** Relative outgoing tangent vector */
+  outTangentX: number;
+  outTangentY: number;
+}
+
+export interface ShapePathData {
+  vertices: ShapeBezierVertex[];
+  closed: boolean;
+}
+
+export interface ShapeTrimPathsKeyframe {
+  timeSec: number;
+  start: number;
+  end: number;
+  offset: number;
+  interpolationOut?: KeyframeInterpolationMode;
+  tangents?: KeyframeBezierTangents;
+}
+
+export interface ShapeTrimPathsModifier {
+  type: 'trimPaths';
+  enabled: boolean;
+  /** Normalized start along arc-length [0..1] */
+  start: number;
+  /** Normalized end along arc-length [0..1] */
+  end: number;
+  /** Normalized arc-length offset cycles (-10..10) */
+  offset: number;
+  keyframes?: ShapeTrimPathsKeyframe[];
+}
+
+export interface ShapeRoundCornersModifier {
+  type: 'roundCorners';
+  enabled: boolean;
+  /** Normalized corner radius [0..0.25] relative to min(width, height) */
+  radius: number;
+}
+
+export interface ShapeRepeaterModifier {
+  type: 'repeater';
+  enabled: boolean;
+  copies: number;
+  offsetX: number;
+  offsetY: number;
+  scaleX: number;
+  scaleY: number;
+  rotationDeg: number;
+  startOpacity: number;
+  endOpacity: number;
+}
+
+export type ShapeMergePathsMode = 'add' | 'subtract' | 'intersect' | 'exclude';
+
+export interface ShapeMergePathsModifier {
+  type: 'mergePaths';
+  enabled: boolean;
+  mode: ShapeMergePathsMode;
+}
+
+export type ShapeModifier =
+  | ShapeTrimPathsModifier
+  | ShapeRoundCornersModifier
+  | ShapeRepeaterModifier
+  | ShapeMergePathsModifier;
+
+export type ShapeFillRule = 'nonzero' | 'evenodd';
+
+export interface ShapeFillStyle {
+  enabled: boolean;
+  type: 'solid' | 'gradient';
+  color: string;
+  gradientEndColor?: string;
+  gradientAngleDeg?: number;
+  opacity: number;
+  fillRule: ShapeFillRule;
+}
+
+export type ShapeLineCap = 'butt' | 'round' | 'square';
+export type ShapeLineJoin = 'miter' | 'round' | 'bevel';
+
+export interface ShapeStrokeStyle {
+  enabled: boolean;
+  color: string;
+  /** Stroke width in reference pixels at 1080p height (scaled proportionally to targetH) */
+  width: number;
+  opacity: number;
+  lineCap: ShapeLineCap;
+  lineJoin: ShapeLineJoin;
+  miterLimit: number;
+  dashes?: number[];
+  dashOffset?: number;
+}
+
+export type ShapeItemKind = 'path' | 'rect' | 'ellipse' | 'polystar' | 'group';
+
+export interface ShapeItem {
+  id: string;
+  name: string;
+  kind: ShapeItemKind;
+  enabled: boolean;
+  transform: ShapeTransform2D;
+  path?: ShapePathData;
+  rect?: {
+    width: number;
+    height: number;
+    cornerRadius?: number;
+  };
+  ellipse?: {
+    radiusX: number;
+    radiusY: number;
+  };
+  polystar?: {
+    points: number;
+    outerRadius: number;
+    innerRadius: number;
+    isStar: boolean;
+  };
+  children?: ShapeItem[];
+  modifiers: ShapeModifier[];
+  fill: ShapeFillStyle;
+  stroke: ShapeStrokeStyle;
+}
+
+export interface ShapeLayerConfig {
+  shapes: ShapeItem[];
+  blendMode?: BlendMode2D;
 }
 
 export type VideoTransitionType =
@@ -516,7 +796,13 @@ export interface TimelineClip {
   speed: number;
   speedCurve?: 'linear' | 'ease-in-out' | 'ramp-fast-slow';
   transform: ClipTransform;
+  /** Optional animated clip-level Bézier/geometric alpha mask (Fase B6) */
+  mask?: LayerMaskConfig;
+  /** Optional 2D motion track parenting link driving clip transform (Fase B6) */
+  transformTrackLink?: TrackParentingLink;
   textStyle?: TextStyle;
+  /** Optional Fase B7 deterministic vector Shape Layer configuration */
+  shapeLayer?: ShapeLayerConfig;
   colorCorrection?: ColorCorrection;
   adjustment?: AdjustmentLayerConfig;
   transitionIn?: ClipTransition;
@@ -568,6 +854,10 @@ export interface Scene3DState {
   backgroundHex: string;
   reliefDepth: number;
   sourceImageMediaId?: string;
+  /** Optional Fase B7 deterministic transparent background mode for alpha compositing */
+  transparentBackground?: boolean;
+  /** Optional Fase B7 deterministic angular speed (rad/sec) driven by frameIndex/fps */
+  animRotationSpeedRadPerSec?: number;
 }
 
 export type CompositorNodeKind =
@@ -609,6 +899,12 @@ export interface NodeParamKeyframe {
   timeSec: number;
   value: number;
   easing: KeyframeEasing;
+  /** Optional Fase B7 Graph Editor incoming interpolation mode */
+  interpolationIn?: KeyframeInterpolationMode;
+  /** Optional Fase B7 Graph Editor outgoing interpolation mode */
+  interpolationOut?: KeyframeInterpolationMode;
+  /** Optional Fase B7 Graph Editor cubic Bézier tangent handles */
+  tangents?: KeyframeBezierTangents;
 }
 
 export interface CompositorNode {
@@ -720,6 +1016,8 @@ export interface NarrativeProject {
   customAdjustmentPresets?: SavedAdjustmentPreset[];
   /** Submix audio buses routed into the Master bus (Dialogue, Music, SFX, custom) */
   audioBuses?: AudioBusConfig[];
+  /** Verifiable 2D point & planar motion tracks (Fase B6, optional for .narrative 1.1.0 compatibility) */
+  motionTracks?: MotionTrack[];
   metadata: {
     appVersion: string;
     lastSavedBy: string;

@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Box,
   Check,
+  Crosshair,
   Download,
   GitBranch,
   History,
@@ -11,11 +12,12 @@ import {
   Palette,
   Save,
   Sliders,
+  Sparkles,
   X,
 } from 'lucide-react';
 import type { WorkMode } from '../../../core/types';
 
-export type CenterViewTab = 'monitor' | 'color' | 'scene3d' | 'audio' | 'nodes';
+export type CenterViewTab = 'monitor' | 'color' | 'tracking' | 'mograph' | 'scene3d' | 'audio' | 'nodes';
 
 interface EditorHeaderProps {
   projectName: string;
@@ -175,6 +177,32 @@ export const EditorHeader: React.FC<EditorHeaderProps> = ({
             >
               <Palette className="w-3.5 h-3.5" />
               Color Pro
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onChangeCenterTab('tracking')}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs cursor-pointer ${
+                centerTab === 'tracking'
+                  ? 'bg-slate-800 text-fuchsia-300 font-medium'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Crosshair className="w-3.5 h-3.5" />
+              Máscaras &amp; Tracking
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onChangeCenterTab('mograph')}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs cursor-pointer ${
+                centerTab === 'mograph'
+                  ? 'bg-slate-800 text-sky-300 font-medium'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              Motion &amp; VFX
             </button>
 
             <button

@@ -567,9 +567,9 @@ describe('Project Storage & Real FFmpeg Media/Export Integration', () => {
     expect(outProbe.width).toBe(640);
     expect(outProbe.height).toBe(360);
 
-    // 3. Honest error check: active pending node ('particles') in export path MUST reject cleanly
-    const partNode = createNodeTemplate('particles', 'node_pending_p');
-    const invalidNodeProj = {
+    // 3. Unlocked particles node compiles cleanly, while an unknown/pending node MUST reject cleanly
+    const partNode = createNodeTemplate('particles', 'node_active_p');
+    const unlockedPartProj = {
       ...reloaded,
       nodeGraph: {
         ...reloaded.nodeGraph!,
@@ -577,15 +577,55 @@ describe('Project Storage & Real FFmpeg Media/Export Integration', () => {
         edges: [
           ...reloaded.nodeGraph!.edges.filter((e) => e.toNodeId !== 'node_out_base'),
           {
+            id: 'e_ok_1',
+            fromNodeId: 'node_merge_base',
+            fromPort: 'out',
+            toNodeId: 'node_active_p',
+            toPort: 'in',
+          },
+          {
+            id: 'e_ok_2',
+            fromNodeId: 'node_active_p',
+            fromPort: 'out',
+            toNodeId: 'node_out_base',
+            toPort: 'in',
+          },
+        ],
+      },
+    };
+    const partBuild = buildFfmpegArgsForProject(
+      unlockedPartProj,
+      projectDir,
+      exportSettings,
+      resolveWithin(projectDir, 'exports', 'tmp_particles_ok.mp4')
+    );
+    expect(partBuild.args.join(' ')).toContain('rawvideo');
+    expect(partBuild.tempCacheFiles.length).toBeGreaterThan(0);
+    for (const tmp of partBuild.tempCacheFiles) {
+      await fs.rm(tmp, { force: true });
+    }
+
+    const unknownNode = {
+      ...createNodeTemplate('particles', 'node_pending_unknown'),
+      kind: 'unimplemented_fx' as unknown as 'particles',
+    };
+    const invalidNodeProj = {
+      ...reloaded,
+      nodeGraph: {
+        ...reloaded.nodeGraph!,
+        nodes: [...reloaded.nodeGraph!.nodes, unknownNode],
+        edges: [
+          ...reloaded.nodeGraph!.edges.filter((e) => e.toNodeId !== 'node_out_base'),
+          {
             id: 'e_fail_1',
             fromNodeId: 'node_merge_base',
             fromPort: 'out',
-            toNodeId: 'node_pending_p',
+            toNodeId: 'node_pending_unknown',
             toPort: 'in',
           },
           {
             id: 'e_fail_2',
-            fromNodeId: 'node_pending_p',
+            fromNodeId: 'node_pending_unknown',
             fromPort: 'out',
             toNodeId: 'node_out_base',
             toPort: 'in',

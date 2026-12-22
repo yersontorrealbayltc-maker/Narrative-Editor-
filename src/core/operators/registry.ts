@@ -1,4 +1,9 @@
 import { clamp } from '../editing/evaluation';
+import {
+  evaluateBezierKeyframeTrack,
+  renderParticlesFrame,
+  renderScene3DFrame,
+} from '../mograph';
 import type {
   BlendMode2D,
   CompositorEdge,
@@ -7,6 +12,8 @@ import type {
   EffectInstance,
   NodeGraph,
   NodeParamKeyframe,
+  Scene3DState,
+  ShaderMode3D,
 } from '../types';
 import { BLEND_MODE_OPTIONS, compileBlendFfmpeg } from './blendModes';
 import {
@@ -235,20 +242,32 @@ const particlesSchema: OperatorParamSchema[] = [
       { value: 'sparks', label: 'Chispas' },
       { value: 'dust', label: 'Polvo' },
       { value: 'snow', label: 'Nieve' },
+      { value: 'confetti', label: 'Confeti' },
+      { value: 'smoke', label: 'Humo' },
     ],
     animatable: false,
   },
-  { key: 'density', label: 'Densidad', kind: 'number', defaultValue: 32, min: 1, max: 500, step: 1, animatable: true, exportAnimatable: false },
-  { key: 'speed', label: 'Velocidad', kind: 'number', defaultValue: 1, min: 0.1, max: 10, step: 0.1, animatable: true, exportAnimatable: false },
+  { key: 'seed', label: 'Semilla PRNG', kind: 'number', defaultValue: 42, min: 0, max: 9999999, step: 1, animatable: false },
+  { key: 'density', label: 'Tasa emisión (/s)', kind: 'number', defaultValue: 45, min: 0, max: 400, step: 1, animatable: true, exportAnimatable: true },
+  { key: 'bursts', label: 'Ráfaga inicial', kind: 'number', defaultValue: 18, min: 0, max: 200, step: 1, animatable: false },
+  { key: 'speed', label: 'Velocidad', kind: 'number', defaultValue: 0.45, min: 0.01, max: 4, step: 0.05, animatable: true, exportAnimatable: true },
+  { key: 'spreadDeg', label: 'Apertura (°)', kind: 'number', defaultValue: 140, min: 0, max: 360, step: 5, animatable: false },
+  { key: 'gravity', label: 'Gravedad', kind: 'number', defaultValue: 0.65, min: -4, max: 4, step: 0.05, animatable: true, exportAnimatable: true },
+  { key: 'drag', label: 'Fricción (Drag)', kind: 'number', defaultValue: 0.45, min: 0, max: 5, step: 0.05, animatable: false },
+  { key: 'turbulence', label: 'Turbulencia', kind: 'number', defaultValue: 0.35, min: 0, max: 3, step: 0.05, animatable: true, exportAnimatable: true },
+  { key: 'size', label: 'Tamaño (px)', kind: 'number', defaultValue: 8, min: 1, max: 80, step: 1, animatable: true, exportAnimatable: true },
+  { key: 'emitterX', label: 'Emisor X', kind: 'number', defaultValue: 0.5, min: 0, max: 1, step: 0.02, animatable: true, exportAnimatable: true },
+  { key: 'emitterY', label: 'Emisor Y', kind: 'number', defaultValue: 0.55, min: 0, max: 1, step: 0.02, animatable: true, exportAnimatable: true },
+  { key: 'colorHex', label: 'Color', kind: 'string', defaultValue: '#F59E0B', animatable: false },
 ];
 
 const scene3dSchema: OperatorParamSchema[] = [
-  { key: 'opacity', label: 'Opacidad', kind: 'number', defaultValue: 0.9, min: 0, max: 1, step: 0.02, animatable: true, exportAnimatable: false },
+  { key: 'opacity', label: 'Opacidad', kind: 'number', defaultValue: 1, min: 0, max: 1, step: 0.02, animatable: true, exportAnimatable: true },
   {
     key: 'blend',
     label: 'Fusión',
     kind: 'enum',
-    defaultValue: 'screen',
+    defaultValue: 'over',
     options: [
       { value: 'over', label: 'Normal (Over)' },
       { value: 'screen', label: 'Screen' },
@@ -257,6 +276,26 @@ const scene3dSchema: OperatorParamSchema[] = [
     ],
     animatable: false,
   },
+  {
+    key: 'shaderMode',
+    label: 'Shader 3D',
+    kind: 'enum',
+    defaultValue: 'pbr',
+    options: [
+      { value: 'pbr', label: 'PBR' },
+      { value: 'cel', label: 'Cel / Toon' },
+      { value: 'specular', label: 'Metálico Specular' },
+    ],
+    animatable: false,
+  },
+  { key: 'rotationY', label: 'Rotación Y (rad)', kind: 'number', defaultValue: 0.4, min: -100, max: 100, step: 0.05, animatable: true, exportAnimatable: true },
+  { key: 'animRotationSpeedRadPerSec', label: 'Giro automático (rad/s)', kind: 'number', defaultValue: 0.6, min: -20, max: 20, step: 0.05, animatable: false },
+  { key: 'scale', label: 'Escala 3D', kind: 'number', defaultValue: 1, min: 0.1, max: 8, step: 0.05, animatable: true, exportAnimatable: true },
+  { key: 'explodeAmount', label: 'Explosión piezas', kind: 'number', defaultValue: 0, min: 0, max: 5, step: 0.05, animatable: true, exportAnimatable: true },
+  { key: 'lightIntensity', label: 'Luz', kind: 'number', defaultValue: 1.2, min: 0.1, max: 10, step: 0.05, animatable: true, exportAnimatable: true },
+  { key: 'outlineWidth', label: 'Contorno', kind: 'number', defaultValue: 0.15, min: 0, max: 1, step: 0.05, animatable: false },
+  { key: 'transparentBackground', label: 'Fondo transparente', kind: 'boolean', defaultValue: false, animatable: false },
+  { key: 'backgroundHex', label: 'Color fondo', kind: 'string', defaultValue: '#0B1120', animatable: false },
 ];
 
 export const OPERATOR_REGISTRY: Record<CompositorNodeKind, OperatorDefinition> = {
@@ -950,6 +989,15 @@ export const OPERATOR_REGISTRY: Record<CompositorNodeKind, OperatorDefinition> =
       if (!inLbl) throw new Error(`Falta entrada "in" en nodo Output "${ctx.nodeLabel}".`);
       const bgPad = ctx.nextPad('noutbg');
       const outPad = ctx.nextPad('noutfl');
+      if (ctx.preferRgbOutput) {
+        ctx.pushFilter(
+          `color=c=black:s=${ctx.targetW}x${ctx.targetH}:r=${ctx.targetFps}:d=${ctx.totalDurationSec.toFixed(3)},format=rgba[${bgPad}]`
+        );
+        ctx.pushFilter(
+          `[${bgPad}][${inLbl}]overlay=0:0:shortest=1:format=rgb,format=rgb24[${outPad}]`
+        );
+        return outPad;
+      }
       ctx.pushFilter(
         `color=c=black:s=${ctx.targetW}x${ctx.targetH}:r=${ctx.targetFps}:d=${ctx.totalDurationSec.toFixed(3)},format=yuv420p[${bgPad}]`
       );
@@ -960,11 +1008,12 @@ export const OPERATOR_REGISTRY: Record<CompositorNodeKind, OperatorDefinition> =
 
   particles: {
     id: 'particles',
-    version: '0.1.0',
+    version: '1.0.0',
     label: 'Partículas VFX',
     category: 'vfx',
     accent: 'border-orange-500/40',
-    description: 'Pendiente de simulador de partículas 2D/3D exportable en fase B7.',
+    description:
+      'Simulador de partículas determinista (PRNG Mulberry32, paso fijo 1/120s y caché de snapshots) con paridad exacta Preview ↔ FFmpeg.',
     inputs: [{ name: 'in', label: 'In', dataType: 'image', required: false }],
     outputs: [{ name: 'out', label: 'Out', dataType: 'image' }],
     params: particlesSchema,
@@ -972,22 +1021,109 @@ export const OPERATOR_REGISTRY: Record<CompositorNodeKind, OperatorDefinition> =
     capabilities: {
       gpu: false,
       tiled: false,
-      cacheable: false,
-      previewSupported: false,
-      exportSupported: false,
-      clipEffectSupported: false,
+      cacheable: true,
+      previewSupported: true,
+      exportSupported: true,
+      clipEffectSupported: true,
     },
     validateParams: (params, ownerLabel = 'Partículas VFX') =>
       validateParamsBySchema(particlesSchema, params, ownerLabel),
+    applyCpu: (ctx) => {
+      const fps = Math.max(1, Math.min(120, Math.round(ctx.fps ?? 30)));
+      const frameIndex =
+        ctx.frameIndex !== undefined
+          ? Math.max(0, Math.round(ctx.frameIndex))
+          : Math.max(0, Math.round((ctx.timeSec ?? 0) * fps));
+      const seedKey = `${ctx.clipId ?? 'project'}:${ctx.nodeId ?? 'particles'}`;
+      const rendered = renderParticlesFrame(
+        ctx.params,
+        frameIndex,
+        ctx.width,
+        ctx.height,
+        fps,
+        seedKey,
+        ctx.inputs.in
+      );
+      ctx.output.data.set(rendered.data);
+    },
+    compileFfmpeg: (ctx) => {
+      if (!ctx.addRawRgbaFrameSequence) {
+        throw new Error(
+          `El operador "${ctx.nodeLabel}" requiere soporte de secuencia raw RGBA8 en el compilador FFmpeg.`
+        );
+      }
+      const fps = Math.max(1, Math.min(120, Math.round(ctx.targetFps)));
+      const durationSec = Math.max(0.05, ctx.clipDurationSec ?? ctx.totalDurationSec);
+      const totalFrames = Math.max(1, Math.ceil(durationSec * fps));
+      const seedKey = `${ctx.clipId ?? 'project'}:${ctx.nodeId ?? 'particles'}`;
+      const baseParams = ctx.params;
+      const keyframes = ctx.paramKeyframes ?? [];
+
+      const evalParamsAtFrame = (frameIndex: number): Record<string, number | string | boolean> => {
+        if (keyframes.length === 0) return baseParams;
+        const t = frameIndex / fps;
+        const resolved = { ...baseParams };
+        const keys = new Set(keyframes.map((k) => k.paramKey));
+        for (const k of keys) {
+          const matching = keyframes.filter((item) => item.paramKey === k);
+          const fallback = typeof baseParams[k] === 'number' ? (baseParams[k] as number) : 0;
+          resolved[k] = evaluateBezierKeyframeTrack(matching, t, fallback);
+        }
+        return resolved;
+      };
+
+      const { padLabel: partRgbaPad } = ctx.addRawRgbaFrameSequence({
+        prefix: 'particles',
+        width: ctx.targetW,
+        height: ctx.targetH,
+        fps,
+        totalFrames,
+        durationSec,
+        renderFrame: (fIdx) =>
+          renderParticlesFrame(
+            evalParamsAtFrame(fIdx),
+            fIdx,
+            ctx.targetW,
+            ctx.targetH,
+            fps,
+            seedKey
+          ),
+      });
+
+      const inLabel = ctx.inputs.in;
+      if (!inLabel) {
+        const bgSolo = ctx.nextPad('part_sbg');
+        const outSolo = ctx.nextPad('part_out');
+        ctx.pushFilter(
+          `color=c=black:s=${ctx.targetW}x${ctx.targetH}:r=${ctx.targetFps}:d=${ctx.totalDurationSec.toFixed(3)},format=rgba[${bgSolo}]`
+        );
+        ctx.pushFilter(
+          `[${bgSolo}][${partRgbaPad}]overlay=0:0:eof_action=pass:shortest=1:format=rgb,format=rgba[${outSolo}]`
+        );
+        return outSolo;
+      }
+
+      const bgFmt = ctx.nextPad('part_bg');
+      const fgFmt = ctx.nextPad('part_fg');
+      const outPad = ctx.nextPad('part_ov');
+      const en = ctx.enableExpr ? `:enable='${ctx.enableExpr}'` : '';
+      ctx.pushFilter(`[${inLabel}]format=rgba,setsar=1[${bgFmt}]`);
+      ctx.pushFilter(`[${partRgbaPad}]format=rgba,setsar=1[${fgFmt}]`);
+      ctx.pushFilter(
+        `[${bgFmt}][${fgFmt}]overlay=0:0:eof_action=pass:shortest=0:format=rgb${en},format=rgba[${outPad}]`
+      );
+      return outPad;
+    },
   },
 
   scene_3d: {
     id: 'scene_3d',
-    version: '0.1.0',
+    version: '1.0.0',
     label: 'Scene3D',
     category: 'vfx',
     accent: 'border-cyan-500/40',
-    description: 'Pendiente de renderizado cuadro a cuadro de Scene3D en exportación (fase B7).',
+    description:
+      'Renderizador 3D determinista fotograma a fotograma (RGBA8 Rec.709 straight-alpha) con paridad exacta Preview ↔ FFmpeg.',
     inputs: [],
     outputs: [{ name: 'out', label: 'Out', dataType: 'image' }],
     params: scene3dSchema,
@@ -995,13 +1131,158 @@ export const OPERATOR_REGISTRY: Record<CompositorNodeKind, OperatorDefinition> =
     capabilities: {
       gpu: false,
       tiled: false,
-      cacheable: false,
-      previewSupported: false,
-      exportSupported: false,
+      cacheable: true,
+      previewSupported: true,
+      exportSupported: true,
       clipEffectSupported: false,
     },
     validateParams: (params, ownerLabel = 'Scene3D') =>
       validateParamsBySchema(scene3dSchema, params, ownerLabel),
+    applyCpu: (ctx) => {
+      const fps = Math.max(1, Math.min(120, Math.round(ctx.fps ?? 30)));
+      const frameIndex =
+        ctx.frameIndex !== undefined
+          ? Math.max(0, Math.round(ctx.frameIndex))
+          : Math.max(0, Math.round((ctx.timeSec ?? 0) * fps));
+
+      const base3d: Scene3DState = {
+        activeModelSource: ctx.scene3d?.activeModelSource ?? 'procedural_vehicle',
+        modelName: ctx.scene3d?.modelName ?? 'Prototipo Vehículo GT',
+        shaderMode: (typeof ctx.params.shaderMode === 'string'
+          ? ctx.params.shaderMode
+          : ctx.scene3d?.shaderMode ?? 'pbr') as ShaderMode3D,
+        rotationY:
+          typeof ctx.params.rotationY === 'number'
+            ? ctx.params.rotationY
+            : ctx.scene3d?.rotationY ?? 0.4,
+        scale:
+          typeof ctx.params.scale === 'number'
+            ? ctx.params.scale
+            : ctx.scene3d?.scale ?? 1,
+        explodeAmount:
+          typeof ctx.params.explodeAmount === 'number'
+            ? ctx.params.explodeAmount
+            : ctx.scene3d?.explodeAmount ?? 0,
+        lightIntensity:
+          typeof ctx.params.lightIntensity === 'number'
+            ? ctx.params.lightIntensity
+            : ctx.scene3d?.lightIntensity ?? 1.2,
+        outlineWidth:
+          typeof ctx.params.outlineWidth === 'number'
+            ? ctx.params.outlineWidth
+            : ctx.scene3d?.outlineWidth ?? 0.15,
+        backgroundHex:
+          typeof ctx.params.backgroundHex === 'string' &&
+          /^#[0-9a-fA-F]{6}$/.test(ctx.params.backgroundHex)
+            ? ctx.params.backgroundHex
+            : ctx.scene3d?.backgroundHex ?? '#0B1120',
+        reliefDepth: ctx.scene3d?.reliefDepth ?? 0.25,
+        transparentBackground:
+          typeof ctx.params.transparentBackground === 'boolean'
+            ? ctx.params.transparentBackground
+            : Boolean(ctx.scene3d?.transparentBackground),
+        animRotationSpeedRadPerSec:
+          typeof ctx.params.animRotationSpeedRadPerSec === 'number'
+            ? ctx.params.animRotationSpeedRadPerSec
+            : ctx.scene3d?.animRotationSpeedRadPerSec ?? 0.6,
+      };
+
+      const rendered = renderScene3DFrame(base3d, frameIndex, {
+        width: ctx.width,
+        height: ctx.height,
+        fps,
+        pixelFormat: 'RGBA8',
+        colorSpace: 'rec709',
+        alphaMode: 'straight',
+      });
+
+      const opacity = clamp(typeof ctx.params.opacity === 'number' ? ctx.params.opacity : 1, 0, 1);
+      if (opacity < 0.999) {
+        for (let i = 3; i < rendered.data.length; i += 4) {
+          rendered.data[i] = Math.round(rendered.data[i] * opacity);
+        }
+      }
+      ctx.output.data.set(rendered.data);
+    },
+    compileFfmpeg: (ctx) => {
+      if (!ctx.addRawRgbaFrameSequence) {
+        throw new Error(
+          `El operador "${ctx.nodeLabel}" requiere soporte de secuencia raw RGBA8 en el compilador FFmpeg.`
+        );
+      }
+      const fps = Math.max(1, Math.min(120, Math.round(ctx.targetFps)));
+      const durationSec = Math.max(0.05, ctx.totalDurationSec);
+      const totalFrames = Math.max(1, Math.ceil(durationSec * fps));
+      const baseParams = ctx.params;
+      const keyframes = ctx.paramKeyframes ?? [];
+
+      const evalNum = (key: string, frameIndex: number, fallback: number): number => {
+        const matching = keyframes.filter((k) => k.paramKey === key);
+        if (matching.length === 0) {
+          return typeof baseParams[key] === 'number' ? (baseParams[key] as number) : fallback;
+        }
+        return evaluateBezierKeyframeTrack(matching, frameIndex / fps, fallback);
+      };
+
+      const { padLabel } = ctx.addRawRgbaFrameSequence({
+        prefix: 'scene3d',
+        width: ctx.targetW,
+        height: ctx.targetH,
+        fps,
+        totalFrames,
+        durationSec,
+        renderFrame: (fIdx) => {
+          const st: Scene3DState = {
+            activeModelSource: ctx.scene3d?.activeModelSource ?? 'procedural_vehicle',
+            modelName: ctx.scene3d?.modelName ?? 'Prototipo Vehículo GT',
+            shaderMode: (typeof baseParams.shaderMode === 'string'
+              ? baseParams.shaderMode
+              : ctx.scene3d?.shaderMode ?? 'pbr') as ShaderMode3D,
+            rotationY: evalNum('rotationY', fIdx, ctx.scene3d?.rotationY ?? 0.4),
+            scale: evalNum('scale', fIdx, ctx.scene3d?.scale ?? 1),
+            explodeAmount: evalNum('explodeAmount', fIdx, ctx.scene3d?.explodeAmount ?? 0),
+            lightIntensity: evalNum('lightIntensity', fIdx, ctx.scene3d?.lightIntensity ?? 1.2),
+            outlineWidth:
+              typeof baseParams.outlineWidth === 'number'
+                ? baseParams.outlineWidth
+                : ctx.scene3d?.outlineWidth ?? 0.15,
+            backgroundHex:
+              typeof baseParams.backgroundHex === 'string' &&
+              /^#[0-9a-fA-F]{6}$/.test(baseParams.backgroundHex)
+                ? baseParams.backgroundHex
+                : ctx.scene3d?.backgroundHex ?? '#0B1120',
+            reliefDepth: ctx.scene3d?.reliefDepth ?? 0.25,
+            transparentBackground:
+              typeof baseParams.transparentBackground === 'boolean'
+                ? baseParams.transparentBackground
+                : Boolean(ctx.scene3d?.transparentBackground),
+            animRotationSpeedRadPerSec:
+              typeof baseParams.animRotationSpeedRadPerSec === 'number'
+                ? baseParams.animRotationSpeedRadPerSec
+                : ctx.scene3d?.animRotationSpeedRadPerSec ?? 0.6,
+          };
+          const frame = renderScene3DFrame(st, fIdx, {
+            width: ctx.targetW,
+            height: ctx.targetH,
+            fps,
+            pixelFormat: 'RGBA8',
+            colorSpace: 'rec709',
+            alphaMode: 'straight',
+          });
+          const op = clamp(evalNum('opacity', fIdx, 1), 0, 1);
+          if (op < 0.999) {
+            for (let i = 3; i < frame.data.length; i += 4) {
+              frame.data[i] = Math.round(frame.data[i] * op);
+            }
+          }
+          return frame;
+        },
+      });
+
+      const outPad = ctx.nextPad('s3d_out');
+      ctx.pushFilter(`[${padLabel}]format=rgba,setsar=1[${outPad}]`);
+      return outPad;
+    },
   },
   ...VIDEO_EFFECT_LIBRARY_OPERATORS,
 };

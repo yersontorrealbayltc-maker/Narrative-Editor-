@@ -255,10 +255,10 @@ describe('Fase B2 — Biblioteca de Efectos de Vídeo (Catálogo, Comandos y Par
     return metrics;
   }
 
-  it('1. Catalog covers all 17 clipEffectSupported operators, supports category/search/workMode filters, and validates all recipes', () => {
+  it('1. Catalog covers all 18 clipEffectSupported operators, supports category/search/workMode filters, and validates all recipes', () => {
     const allCatalog = listVideoEffectsLibrary();
     const allClipOps = listClipEffectOperators();
-    expect(allCatalog).toHaveLength(17);
+    expect(allCatalog).toHaveLength(18);
     expect(allCatalog.map((e) => e.operator.id).sort()).toEqual(
       allClipOps.map((o) => o.id).sort()
     );
@@ -279,7 +279,7 @@ describe('Fase B2 — Biblioteca de Efectos de Vídeo (Catálogo, Comandos y Par
       workMode: 'simple',
       includeAdvancedInSimple: true,
     });
-    expect(simpleWithAdvanced).toHaveLength(17);
+    expect(simpleWithAdvanced).toHaveLength(18);
 
     // Search by Spanish tag finds advanced effects even in simple mode
     const glitchSearch = queryVideoEffectsLibrary({ workMode: 'simple', query: 'glitch' });

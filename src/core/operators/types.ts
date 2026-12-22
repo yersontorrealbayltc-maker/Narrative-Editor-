@@ -3,6 +3,7 @@ import type {
   MediaAsset,
   NodeParamKeyframe,
   NodePortSpec,
+  Scene3DState,
 } from '../types';
 
 export type OperatorCategory = 'io' | 'video' | 'color' | 'composite' | 'vfx';
@@ -64,11 +65,35 @@ export interface CpuOperatorContext {
   params: Record<string, number | string | boolean>;
   inputs: Record<string, RasterFrame | undefined>;
   output: RasterFrame;
+  /** Single composition clock: integer frame index >= 0 */
+  frameIndex?: number;
+  /** Single composition clock: exact timeSeconds = frameIndex / fps */
+  timeSec?: number;
+  /** Composition FPS (default 30) */
+  fps?: number;
+  /** Deterministic node/clip identifiers for PRNG seeding */
+  nodeId?: string;
+  clipId?: string;
+  /** Project Scene3D state for scene_3d operator */
+  scene3d?: Scene3DState;
   renderTimelineFrame?: (width: number, height: number) => RasterFrame;
   resolveMediaFrame?: (mediaId: string) => RasterFrame | null;
 }
 
+export interface RawRgbaSequenceRequest {
+  prefix: string;
+  width: number;
+  height: number;
+  fps: number;
+  totalFrames: number;
+  durationSec: number;
+  isStaticSingleFrame?: boolean;
+  renderFrame: (frameIndex: number) => RasterFrame;
+}
+
 export interface FfmpegOperatorContext {
+  nodeId?: string;
+  clipId?: string;
   nodeLabel: string;
   params: Record<string, number | string | boolean>;
   paramKeyframes?: NodeParamKeyframe[];
@@ -79,9 +104,17 @@ export interface FfmpegOperatorContext {
   targetH: number;
   targetFps: number;
   totalDurationSec: number;
+  clipStartSec?: number;
+  clipDurationSec?: number;
+  scene3d?: Scene3DState;
+  preferRgbOutput?: boolean;
   nextPad: (prefix: string) => string;
   pushFilter: (filterStep: string) => void;
   addMediaInput: (mediaId: string) => { inputIndex: number; asset: MediaAsset };
+  addRawRgbaFrameSequence?: (req: RawRgbaSequenceRequest) => {
+    inputIndex: number;
+    padLabel: string;
+  };
 }
 
 export interface OperatorDefinition {

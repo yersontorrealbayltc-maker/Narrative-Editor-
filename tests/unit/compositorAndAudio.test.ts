@@ -115,9 +115,9 @@ describe('Node Graph DAG, Keyframe Interpolation, and Silence Cuts', () => {
     };
     expect(compileCompositorGraph(dupPortGraph).hasErrors).toBe(true);
 
-    // Connecting a pending node (particles) into active path triggers hasPendingActiveNodes
-    const particles = createNodeTemplate('particles', 'node_part_pending');
-    const withPending = {
+    // Connecting unlocked particles into active path compiles cleanly in Fase B7
+    const particles = createNodeTemplate('particles', 'node_part_active');
+    const withParticles = {
       ...base5,
       nodes: [...base5.nodes, particles],
       edges: [
@@ -126,21 +126,38 @@ describe('Node Graph DAG, Keyframe Interpolation, and Silence Cuts', () => {
           id: 'e_p1',
           fromNodeId: 'node_merge_base',
           fromPort: 'out',
-          toNodeId: 'node_part_pending',
+          toNodeId: 'node_part_active',
           toPort: 'in',
         },
         {
           id: 'e_p2',
-          fromNodeId: 'node_part_pending',
+          fromNodeId: 'node_part_active',
           fromPort: 'out',
           toNodeId: 'node_out_base',
           toPort: 'in',
         },
       ],
     };
-    const pendingRes = compileCompositorGraph(withPending);
+    const unlockedRes = compileCompositorGraph(withParticles);
+    expect(unlockedRes.hasErrors).toBe(false);
+    expect(unlockedRes.hasPendingActiveNodes).toBe(false);
+
+    // Guardrail check: connecting a non-implemented node kind triggers hasPendingActiveNodes
+    const withUnknown = {
+      ...base5,
+      nodes: [
+        ...base5.nodes,
+        { ...particles, id: 'node_unknown_op', kind: 'unimplemented_fx' as unknown as typeof particles.kind },
+      ],
+      edges: [
+        ...base5.edges.filter((e) => e.toNodeId !== 'node_out_base'),
+        { id: 'e_u1', fromNodeId: 'node_merge_base', fromPort: 'out', toNodeId: 'node_unknown_op', toPort: 'in' },
+        { id: 'e_u2', fromNodeId: 'node_unknown_op', fromPort: 'out', toNodeId: 'node_out_base', toPort: 'in' },
+      ],
+    };
+    const pendingRes = compileCompositorGraph(withUnknown);
     expect(pendingRes.hasPendingActiveNodes).toBe(true);
-    expect(pendingRes.pendingNodeIds).toContain('node_part_pending');
+    expect(pendingRes.pendingNodeIds).toContain('node_unknown_op');
   });
 
   it('bounds GPU/2D surfaces in LRU BoundedSurfaceCache and explicitly disposes evicted entries', async () => {
@@ -944,11 +961,11 @@ describe('Phase 2 Decoupled Raster Compositor, Formal Ports, Cache & Cancellatio
     expect(abortedRes.cancelled).toBe(true);
     expect(abortedRes.outputFrame).toBeNull();
 
-    // Compatibility inspection blocks pending nodes cleanly
+    // Compatibility inspection allows unlocked scene_3d and still blocks unknown/unimplemented nodes
     const projOk = { ...createEmptyProject({ name: 'Compat' }), nodeGraph: gLarge };
     expect(inspectProjectExportCompatibility(projOk).canExport).toBe(true);
 
-    const pendingProj = {
+    const unlockedScene3dProj = {
       ...projOk,
       nodeGraph: {
         ...gLarge,
@@ -959,9 +976,34 @@ describe('Phase 2 Decoupled Raster Compositor, Formal Ports, Cache & Cancellatio
         ],
       },
     };
+    expect(inspectProjectExportCompatibility(unlockedScene3dProj).canExport).toBe(true);
+
+    const pendingProj = {
+      ...projOk,
+      nodeGraph: {
+        ...gLarge,
+        nodes: [
+          ...gLarge.nodes,
+          {
+            ...createNodeTemplate('scene_3d', 'n_unknown_pending'),
+            kind: 'future_vfx_op' as unknown as 'scene_3d',
+          },
+        ],
+        edges: [
+          ...gLarge.edges.filter((e) => e.toNodeId !== 'node_out_base'),
+          {
+            id: 'ep1',
+            fromNodeId: 'n_unknown_pending',
+            fromPort: 'out',
+            toNodeId: 'node_out_base',
+            toPort: 'in',
+          },
+        ],
+      },
+    };
     const compatFail = inspectProjectExportCompatibility(pendingProj);
     expect(compatFail.canExport).toBe(false);
-    expect(compatFail.pendingNodes.some((p) => p.kind === 'scene_3d')).toBe(true);
+    expect(compatFail.pendingNodes.some((p) => p.nodeId === 'n_unknown_pending')).toBe(true);
 
     expect(largeEngine.invalidateNamespace('inv')).toBe(5);
     largeEngine.dispose();

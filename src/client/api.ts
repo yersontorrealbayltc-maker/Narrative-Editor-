@@ -4,7 +4,10 @@ import type {
   ExportSettings,
   Lut3DConfig,
   MediaAsset,
+  MotionTrack,
+  MotionTrackMode,
   NarrativeProject,
+  PlanarQuad,
   PreviewDiskCacheStats,
   PreviewQuality,
   ProjectRecoveryInfo,
@@ -426,6 +429,48 @@ export async function renderServerPreviewFrameBlob(
   const fromCache = res.headers.get('X-Narrative-Preview-Cache') === 'HIT';
   const signature = res.headers.get('X-Narrative-Preview-Signature') ?? '';
   return { blob, fromCache, signature };
+}
+
+export interface RunMotionTrackingRequest {
+  clipId: string;
+  mode: MotionTrackMode;
+  name?: string;
+  trackId?: string;
+  referenceBox: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  };
+  referenceQuad?: PlanarQuad;
+  searchRadiusNorm?: number;
+  sampleFps?: number;
+  analysisWidth?: number;
+  maxFrames?: number;
+  saveToProject?: boolean;
+}
+
+export interface RunMotionTrackingResponse {
+  track: MotionTrack;
+  analyzedFrames: number;
+  analysisSize: { width: number; height: number };
+  project?: NarrativeProject;
+}
+
+export async function runMotionTracking(
+  projectId: string,
+  payload: RunMotionTrackingRequest,
+  signal?: AbortSignal
+): Promise<RunMotionTrackingResponse> {
+  return requestJson<RunMotionTrackingResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/tracking/run`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal,
+    }
+  );
 }
 
 export function formatTimecode(totalSec: number, fps = 30): string {

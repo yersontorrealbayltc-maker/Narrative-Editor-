@@ -22,6 +22,7 @@ import {
   cloneProColorGrading,
   defaultColorCorrection,
   defaultProColorGrading,
+  defaultTrackParentingLink,
 } from '../../core/editing/commands';
 import type {
   ColorCurvePoint,
@@ -29,6 +30,7 @@ import type {
   ColorSpaceId,
   ColorWheelVector,
   HdrZoneWheelVector,
+  MotionTrack,
   ProColorGradingConfig,
   TimelineClip,
 } from '../../core/types';
@@ -40,6 +42,7 @@ interface ColorGradingStudioPanelProps {
   selectedClip: TimelineClip | null;
   visualClips: TimelineClip[];
   technicalStats: FrameColorAnalysisReport | null;
+  motionTracks?: MotionTrack[];
   onSelectClip: (clipId: string) => void;
   onUpdateClip: (clipId: string, patch: Partial<TimelineClip>, label: string) => void;
 }
@@ -442,6 +445,7 @@ export const ColorGradingStudioPanel: React.FC<ColorGradingStudioPanelProps> = (
   selectedClip,
   visualClips,
   technicalStats,
+  motionTracks = [],
   onSelectClip,
   onUpdateClip,
 }) => {
@@ -1399,6 +1403,35 @@ export const ColorGradingStudioPanel: React.FC<ColorGradingStudioPanelProps> = (
                   />
                 </div>
               ))}
+
+              <div className="pt-2 border-t border-slate-800 space-y-1">
+                <label className="block text-[10px] text-slate-400">
+                  Acoplar Power Window a Motion Track (Tracking 2D / Planar)
+                </label>
+                <select
+                  value={pro.powerWindow.trackLink?.trackId ?? ''}
+                  onChange={(e) => {
+                    const tid = e.target.value;
+                    updatePro(
+                      (draft) => {
+                        draft.powerWindow.enabled = true;
+                        draft.powerWindow.trackLink = tid
+                          ? defaultTrackParentingLink(tid)
+                          : undefined;
+                      },
+                      tid ? 'Acoplar Power Window a track' : 'Desacoplar Power Window'
+                    );
+                  }}
+                  className="w-full px-2 py-1 rounded bg-[#0B0D12] border border-slate-700 text-[11px] text-slate-100"
+                >
+                  <option value="">Sin acoplar (estática)</option>
+                  {motionTracks.map((trk) => (
+                    <option key={trk.id} value={trk.id}>
+                      {trk.name} ({trk.mode})
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
             {/* Interactive Power Window mini-preview */}

@@ -309,7 +309,7 @@ describe('Fase A4 — Typed Node Ports, Versioning/Migration, Node Keyframes, Bo
     engine.dispose();
   });
 
-  it('keeps particles & scene_3d blocked in export, rejects cycles, and reports orchestrator plan', () => {
+  it('unlocks particles & scene_3d in Fase B7, rejects cycles, and reports orchestrator plan', () => {
     // 1. Cycle detection preserved
     const cyclicGraph: NodeGraph = {
       enabled: true,
@@ -328,8 +328,8 @@ describe('Fase A4 — Typed Node Ports, Versioning/Migration, Node Keyframes, Bo
     expect(cyclicCompile.hasErrors).toBe(true);
     expect(cyclicCompile.errors.some((e) => e.toLowerCase().includes('ciclo'))).toBe(true);
 
-    // 2. particles and scene_3d stay blocked in export compatibility & orchestrator
-    const project = createEmptyProject({ name: 'Pending Nodes Guard' });
+    // 2. particles and scene_3d are now unlocked and exportable in Fase B7
+    const project = createEmptyProject({ name: 'Unlocked VFX Nodes' });
     project.nodeGraph = {
       enabled: true,
       nodes: [
@@ -343,13 +343,13 @@ describe('Fase A4 — Typed Node Ports, Versioning/Migration, Node Keyframes, Bo
       ],
     };
     const compat = inspectProjectExportCompatibility(project);
-    expect(compat.canExport).toBe(false);
-    expect(compat.pendingNodes.map((p) => p.kind).sort()).toEqual(['particles', 'scene_3d']);
+    expect(compat.canExport).toBe(true);
+    expect(compat.pendingNodes).toEqual([]);
 
     const plan = orchestrateProjectExecution(project);
-    expect(plan.canExport).toBe(false);
+    expect(plan.canExport).toBe(true);
     expect(plan.activeEngines).toContain('node-compositor');
-    expect(plan.blockers.length).toBeGreaterThanOrEqual(2);
+    expect(plan.blockers).toEqual([]);
     expect(Object.keys(ENGINE_ARCHITECTURE_REGISTRY).length).toBeGreaterThanOrEqual(25);
 
     // 3. Memory warning triggered cleanly when cache budget is tighter than estimated graph frame RAM

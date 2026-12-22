@@ -71,7 +71,7 @@ function makeProjectWithVideoClip(): { project: NarrativeProject; clipId: string
 }
 
 describe('Fase A2 & B2 — Unified Operator Registry & Compatibility Guardrails', () => {
-  const ACTIVE_20: CompositorNodeKind[] = [
+  const ACTIVE_22: CompositorNodeKind[] = [
     'media_in',
     'transform_2d',
     'color_grade',
@@ -91,10 +91,10 @@ describe('Fase A2 & B2 — Unified Operator Registry & Compatibility Guardrails'
     'mirror',
     'mask',
     'merge',
+    'particles',
+    'scene_3d',
     'output',
   ];
-
-  const PENDING_2: CompositorNodeKind[] = ['particles', 'scene_3d'];
 
   it('registers all 22 operators with complete metadata and mirrors NODE_DEFINITIONS 1:1', () => {
     const allOps = listOperators();
@@ -104,7 +104,7 @@ describe('Fase A2 & B2 — Unified Operator Registry & Compatibility Guardrails'
     const regKeys = Object.keys(OPERATOR_REGISTRY).sort();
     expect(defKeys).toEqual(regKeys);
 
-    for (const kind of ACTIVE_20) {
+    for (const kind of ACTIVE_22) {
       const op = getOperator(kind);
       expect(op).toBeDefined();
       expect(op!.version).toMatch(/^\d+\.\d+\.\d+$/);
@@ -119,17 +119,6 @@ describe('Fase A2 & B2 — Unified Operator Registry & Compatibility Guardrails'
       expect(NODE_DEFINITIONS[kind].version).toBe(op!.version);
       expect(NODE_DEFINITIONS[kind].inputs).toEqual(op!.inputs);
       expect(NODE_DEFINITIONS[kind].outputs).toEqual(op!.outputs);
-    }
-
-    for (const kind of PENDING_2) {
-      const op = getOperator(kind);
-      expect(op).toBeDefined();
-      expect(op!.capabilities.previewSupported).toBe(false);
-      expect(op!.capabilities.exportSupported).toBe(false);
-      expect(isOperatorFullySupported(kind)).toBe(false);
-      const warning = getOperatorCompatibilityWarning(kind);
-      expect(warning).toBeTruthy();
-      expect(NODE_DEFINITIONS[kind].implementedInEngine).toBe(false);
     }
   });
 
@@ -178,6 +167,7 @@ describe('Fase A2 & B2 — Unified Operator Registry & Compatibility Guardrails'
       'invert',
       'mask',
       'mirror',
+      'particles',
       'pixelate',
       'posterize',
       'sepia',
@@ -211,9 +201,10 @@ describe('Fase A3 — Connected EffectInstance Pipeline & Validation', () => {
     expect(added.effect!.type).toBe('blur');
     expect(added.effect!.params.radius).toBe(10);
 
-    // Non-clip-effect operator (e.g. merge or particles) cannot be added via addEffectToClip
+    // Non-clip-effect operators (e.g. merge or scene_3d) cannot be added via addEffectToClip, while unlocked particles can
     expect(addEffectToClip(added.project, clipId, 'merge').effect).toBeNull();
-    expect(addEffectToClip(added.project, clipId, 'particles').effect).toBeNull();
+    expect(addEffectToClip(added.project, clipId, 'scene_3d').effect).toBeNull();
+    expect(addEffectToClip(added.project, clipId, 'particles').effect).not.toBeNull();
 
     // Update & verify schema passes
     const updated = updateClipEffect(added.project, clipId, added.effect!.id, {
@@ -271,7 +262,7 @@ describe('Fase A3 — Connected EffectInstance Pipeline & Validation', () => {
     expect(compatOk.canExport).toBe(true);
     expect(compatOk.unsupportedEffects).toEqual([]);
 
-    // Injecting an unknown or non-exportable effect MUST flag both evaluation and export compatibility
+    // Injecting an unknown or non-clip-effect operator MUST flag both evaluation and export compatibility
     const withUnsupported: NarrativeProject = {
       ...a2.project,
       clips: a2.project.clips.map((c) =>
@@ -280,7 +271,7 @@ describe('Fase A3 — Connected EffectInstance Pipeline & Validation', () => {
               ...c,
               effects: [
                 ...c.effects,
-                { id: 'fx_legacy', type: 'particles', enabled: true, params: { density: 20 } },
+                { id: 'fx_legacy', type: 'scene_3d', enabled: true, params: {} },
               ],
             }
           : c
@@ -289,12 +280,12 @@ describe('Fase A3 — Connected EffectInstance Pipeline & Validation', () => {
     const badClip = withUnsupported.clips.find((c) => c.id === clipId)!;
     const evalBad = evaluateClipParityState(badClip, vTrack, withUnsupported.tracks, 1.0);
     expect(evalBad.unsupportedExportFeatures.length).toBe(1);
-    expect(evalBad.unsupportedExportFeatures[0]).toMatch(/partículas/i);
+    expect(evalBad.unsupportedExportFeatures[0]).toMatch(/scene3d|scene_3d/i);
 
     const compatBad = inspectProjectExportCompatibility(withUnsupported);
     expect(compatBad.canExport).toBe(false);
     expect(compatBad.unsupportedEffects).toHaveLength(1);
-    expect(compatBad.unsupportedEffects[0].effectType).toBe('particles');
+    expect(compatBad.unsupportedEffects[0].effectType).toBe('scene_3d');
   });
 
   it('expands clip effects to a NodeGraph and produces bit-exact parity between folded EffectInstance[] and unfolded DAG', () => {

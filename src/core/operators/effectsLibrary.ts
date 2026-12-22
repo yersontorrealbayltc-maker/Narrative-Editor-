@@ -155,6 +155,12 @@ export const VIDEO_EFFECT_LIBRARY_ITEMS: readonly VideoEffectLibraryItem[] = [
     tier: 'advanced',
     tags: ['semitonos', 'puntos', 'comic', 'impresion', 'halftone'],
   },
+  {
+    operatorId: 'particles',
+    category: 'stylize_optics',
+    tier: 'advanced',
+    tags: ['particulas', 'vfx', 'chispas', 'nieve', 'humo', 'confeti', 'particles'],
+  },
 
   // Geometry & Distort
   {

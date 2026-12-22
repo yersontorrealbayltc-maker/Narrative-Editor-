@@ -1,0 +1,304 @@
+{
+  "formatVersion": "1.1.0",
+  "id": "proj_mxyzdsre_j7ec2g",
+  "name": "B7 Particles Parity",
+  "description": "",
+  "createdAt": "2026-12-22T17:31:47.546Z",
+  "updatedAt": "2026-12-22T17:31:47.556Z",
+  "workMode": "creator",
+  "settings": {
+    "width": 160,
+    "height": 120,
+    "fps": 24,
+    "aspectRatio": "16:9",
+    "sampleRate": 48000,
+    "backgroundColor": "#0A0F1A",
+    "proxyResolution": "540p",
+    "proxyQuality": "fast",
+    "useProxiesInPreview": true
+  },
+  "media": [],
+  "tracks": [
+    {
+      "id": "trk_v1",
+      "name": "Video 1",
+      "type": "video",
+      "order": 0,
+      "locked": false,
+      "hidden": false,
+      "muted": false,
+      "volume": 1
+    },
+    {
+      "id": "trk_t1",
+      "name": "Texto 1",
+      "type": "text",
+      "order": 1,
+      "locked": false,
+      "hidden": false,
+      "muted": false,
+      "volume": 1
+    },
+    {
+      "id": "trk_a1",
+      "name": "Audio 1",
+      "type": "audio",
+      "order": 2,
+      "locked": false,
+      "hidden": false,
+      "muted": false,
+      "volume": 1
+    }
+  ],
+  "clips": [
+    {
+      "id": "clip_shp_mxyzdsrg_ri6mta",
+      "trackId": "trk_v1",
+      "kind": "shape",
+      "name": "Particles Base",
+      "startSec": 0,
+      "durationSec": 1,
+      "sourceInSec": 0,
+      "sourceOutSec": 1,
+      "volume": 1,
+      "muted": true,
+      "speed": 1,
+      "transform": {
+        "x": 0,
+        "y": 0,
+        "scale": 1,
+        "rotationDeg": 0,
+        "opacity": 1
+      },
+      "shapeLayer": {
+        "shapes": [
+          {
+            "id": "shp_mxyzdsrg_dnjzwz",
+            "name": "Rectángulo",
+            "kind": "rect",
+            "enabled": true,
+            "transform": {
+              "anchorX": 0,
+              "anchorY": 0,
+              "positionX": 0.5,
+              "positionY": 0.5,
+              "scaleX": 1,
+              "scaleY": 1,
+              "rotationDeg": 0,
+              "opacity": 1
+            },
+            "modifiers": [],
+            "fill": {
+              "enabled": true,
+              "type": "solid",
+              "color": "#111827",
+              "gradientEndColor": "#6366F1",
+              "gradientAngleDeg": 45,
+              "opacity": 1,
+              "fillRule": "nonzero"
+            },
+            "stroke": {
+              "enabled": false,
+              "color": "#FFFFFF",
+              "width": 0,
+              "opacity": 1,
+              "lineCap": "butt",
+              "lineJoin": "miter",
+              "miterLimit": 4
+            },
+            "rect": {
+              "width": 1,
+              "height": 1,
+              "cornerRadius": 0
+            }
+          }
+        ],
+        "blendMode": "over"
+      },
+      "effects": [
+        {
+          "id": "fx_mxyzdsrh_odphs7",
+          "type": "particles",
+          "enabled": true,
+          "params": {
+            "preset": "confetti",
+            "seed": 777,
+            "density": 55,
+            "bursts": 10,
+            "speed": 1.2,
+            "spreadDeg": 140,
+            "gravity": 0.35,
+            "drag": 0.45,
+            "turbulence": 0.4,
+            "size": 1.4,
+            "emitterX": 0.5,
+            "emitterY": 0.5,
+            "colorHex": "#F59E0B"
+          }
+        }
+      ],
+      "keyframes": []
+    }
+  ],
+  "markers": [],
+  "scene3d": {
+    "activeModelSource": "procedural_vehicle",
+    "modelName": "Prototipo Vehículo GT",
+    "shaderMode": "pbr",
+    "rotationY": 0.4,
+    "scale": 1,
+    "explodeAmount": 0,
+    "lightIntensity": 1.4,
+    "outlineWidth": 0.03,
+    "backgroundHex": "#0F131C",
+    "reliefDepth": 0.4
+  },
+  "nodeGraph": {
+    "enabled": false,
+    "nodes": [
+      {
+        "id": "node_media_1",
+        "kind": "media_in",
+        "label": "Timeline Video",
+        "x": 40,
+        "y": 90,
+        "enabled": true,
+        "params": {
+          "source": "timeline",
+          "mediaId": ""
+        },
+        "version": "1.0.0"
+      },
+      {
+        "id": "node_3d_1",
+        "kind": "scene_3d",
+        "label": "Scene3D",
+        "x": 40,
+        "y": 230,
+        "enabled": true,
+        "params": {
+          "opacity": 0.9,
+          "blend": "screen",
+          "shaderMode": "pbr",
+          "rotationY": 0.4,
+          "animRotationSpeedRadPerSec": 0.6,
+          "scale": 1,
+          "explodeAmount": 0,
+          "lightIntensity": 1.2,
+          "outlineWidth": 0.15,
+          "transparentBackground": false,
+          "backgroundHex": "#0B1120"
+        },
+        "version": "1.0.0"
+      },
+      {
+        "id": "node_color_1",
+        "kind": "color_grade",
+        "label": "Color Grade 32f",
+        "x": 260,
+        "y": 90,
+        "enabled": true,
+        "params": {
+          "brightness": 0,
+          "contrast": 1.08,
+          "saturation": 1.1,
+          "temperature": 0,
+          "exposure": 0,
+          "lift": 0,
+          "gamma": 1,
+          "gain": 1
+        },
+        "version": "1.0.0"
+      },
+      {
+        "id": "node_particles_1",
+        "kind": "particles",
+        "label": "Partículas VFX",
+        "x": 260,
+        "y": 230,
+        "enabled": true,
+        "params": {
+          "preset": "sparks",
+          "density": 32,
+          "speed": 1.2,
+          "seed": 42,
+          "bursts": 18,
+          "spreadDeg": 140,
+          "gravity": 0.65,
+          "drag": 0.45,
+          "turbulence": 0.35,
+          "size": 8,
+          "emitterX": 0.5,
+          "emitterY": 0.55,
+          "colorHex": "#F59E0B"
+        },
+        "version": "1.0.0"
+      },
+      {
+        "id": "node_merge_1",
+        "kind": "merge",
+        "label": "Merge Composite",
+        "x": 480,
+        "y": 150,
+        "enabled": true,
+        "params": {
+          "mode": "screen",
+          "mix": 0.75
+        },
+        "version": "1.0.0"
+      },
+      {
+        "id": "node_out_1",
+        "kind": "output",
+        "label": "Output Viewer",
+        "x": 690,
+        "y": 150,
+        "enabled": true,
+        "params": {},
+        "version": "1.0.0"
+      }
+    ],
+    "edges": [
+      {
+        "id": "edge_1",
+        "fromNodeId": "node_media_1",
+        "fromPort": "out",
+        "toNodeId": "node_color_1",
+        "toPort": "in"
+      },
+      {
+        "id": "edge_2",
+        "fromNodeId": "node_color_1",
+        "fromPort": "out",
+        "toNodeId": "node_merge_1",
+        "toPort": "bg"
+      },
+      {
+        "id": "edge_3",
+        "fromNodeId": "node_3d_1",
+        "fromPort": "out",
+        "toNodeId": "node_particles_1",
+        "toPort": "in"
+      },
+      {
+        "id": "edge_4",
+        "fromNodeId": "node_particles_1",
+        "fromPort": "out",
+        "toNodeId": "node_merge_1",
+        "toPort": "fg"
+      },
+      {
+        "id": "edge_5",
+        "fromNodeId": "node_merge_1",
+        "fromPort": "out",
+        "toNodeId": "node_out_1",
+        "toPort": "in"
+      }
+    ],
+    "version": "2.0.0"
+  },
+  "metadata": {
+    "appVersion": "0.3.0",
+    "lastSavedBy": "Narrative Editor"
+  }
+}

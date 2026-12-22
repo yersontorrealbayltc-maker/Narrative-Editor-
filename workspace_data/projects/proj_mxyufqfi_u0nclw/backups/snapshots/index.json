@@ -1,25 +1,5 @@
 {
   "snapshots": {
-    "snap_1797955418274_autosave_27130a": {
-      "id": "snap_1797955418274_autosave_27130a",
-      "createdAt": "2026-12-22T16:03:38.274Z",
-      "reason": "autosave"
-    },
-    "snap_1797955478282_autosave_0e261a": {
-      "id": "snap_1797955478282_autosave_0e261a",
-      "createdAt": "2026-12-22T16:04:38.282Z",
-      "reason": "autosave"
-    },
-    "snap_1797955539528_autosave_79c69c": {
-      "id": "snap_1797955539528_autosave_79c69c",
-      "createdAt": "2026-12-22T16:05:39.528Z",
-      "reason": "autosave"
-    },
-    "snap_1797955618277_autosave_084d7b": {
-      "id": "snap_1797955618277_autosave_084d7b",
-      "createdAt": "2026-12-22T16:06:58.277Z",
-      "reason": "autosave"
-    },
     "snap_1797955678289_autosave_182c75": {
       "id": "snap_1797955678289_autosave_182c75",
       "createdAt": "2026-12-22T16:07:58.289Z",
@@ -73,6 +53,11 @@
     "snap_1797956378380_autosave_608ed3": {
       "id": "snap_1797956378380_autosave_608ed3",
       "createdAt": "2026-12-22T16:19:38.380Z",
+      "reason": "autosave"
+    },
+    "snap_1797960439800_autosave_3d7235": {
+      "id": "snap_1797960439800_autosave_3d7235",
+      "createdAt": "2026-12-22T17:27:19.800Z",
       "reason": "autosave"
     }
   }
